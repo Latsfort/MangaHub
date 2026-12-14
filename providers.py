@@ -134,26 +134,43 @@ class Local:
                         if len(rows) > 20000:
                             raise ValueError("Limite de 20 000 chapitres dépassée")
         with db() as c:
-            c.execute("update chapters set available=0")
+            c.execute("update chapters set available=0 where members is null")
             c.executemany(
-                "insert into chapters values(?,?,?,?,?,1) on conflict(id) do update set available=1",
+                "insert into chapters(id,title,edition,name,path,available) values(?,?,?,?,?,1) on conflict(id) do update set available=1",
                 rows,
             )
+            for key, _, _, name, _ in rows:
+                match = re.search(
+                    r"(?i)(?:^|[ ._-])(?:tome|vol(?:ume)?|t|v)[ ._-]*([0-9]{1,4})(?![0-9])",
+                    name,
+                )
+                if match:
+                    c.execute(
+                        "update chapters set volume=? where id=? and manual=0",
+                        (int(match[1]) or None, key),
+                    )
 
 
 source = Local()
 
 
 def catalog():
+    import json
+
     with db() as c:
+        metadata = {
+            r[0]: json.loads(r[1])
+            for r in c.execute("select title,record from metadata")
+        }
         rows = [
             dict(r, language=language(r["edition"]))
             for r in c.execute(
-                """select chapters.id,title,edition,name,available,status,progress,error,output from chapters left join jobs on chapter=chapters.id where available or status is not null"""
+                """select chapters.id,title,edition,name,available,volume,manual,members is not null as bundle,status,progress,error,output,page,total,updated from chapters left join jobs on jobs.chapter=chapters.id left join reading on reading.chapter=chapters.id where available or status is not null"""
             )
         ]
     return {
         "source": source.healthcheck(),
+        "metadata": metadata,
         "chapters": sorted(
             rows,
             key=lambda r: tuple(natural(r[k]) for k in ("title", "edition", "name")),
