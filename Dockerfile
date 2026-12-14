@@ -6,7 +6,7 @@ COPY index.html tsconfig.json ./
 COPY src src
 RUN npm run build
 FROM python:3.12-slim
-COPY --from=ghcr.io/astral-sh/uv:0.9.18 /uv /usr/local/bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.14 /uv /usr/local/bin/
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev && useradd -u 10001 -m manga && mkdir /config /library && chown manga /config /library
