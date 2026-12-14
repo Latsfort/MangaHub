@@ -1,4 +1,11 @@
 # Décisions provisoires
+
+## Phase 2
+
+- La politique réseau de phase 1 évolue uniquement pour les catalogues nommés dans [le guide](PHASE2.md). Une notice ne vaut jamais permission de télécharger des pages.
+- Les noms explicites de tomes dans les chemins locaux font foi jusqu’à correction manuelle. Aucune répartition proportionnelle d’après le nombre total de tomes.
+- La progression est commune à la bibliothèque. Le mode de lecture et la direction restent propres au navigateur.
+- Le profil LAN est facultatif. Seul Caddy publie un port sur le réseau, avec HTTPS et authentification. Le service applicatif reste sur la boucle locale de l’hôte.
 - Monorepo FastAPI/React/SQLite.
 - Éditions distinctes, pas de mélange silencieux.
 - Tomes basés sur correspondances fiables ou association manuelle.
