@@ -42,7 +42,7 @@ def step():
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         job = c.execute(
-            "select jobs.id,chapter,path from jobs join chapters on chapters.id=chapter where status='queued' order by jobs.id limit 1"
+            "select jobs.id,chapter,path,title,edition,name,volume,members from jobs join chapters on chapters.id=chapter where status='queued' order by jobs.id limit 1"
         ).fetchone()
         if not job:
             return False

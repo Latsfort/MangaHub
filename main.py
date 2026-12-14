@@ -6,6 +6,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
 import worker
+import remote
+import books
 from db import db, migrate
 from providers import allowed_domains, catalog, source
 
@@ -28,6 +30,8 @@ async def lifespan(app):
 
 
 app = FastAPI(lifespan=lifespan)
+app.include_router(remote.router)
+app.include_router(books.router)
 
 
 @app.get("/api/health")

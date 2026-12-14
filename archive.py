@@ -60,7 +60,8 @@ def check_directory(path):
 
 @contextmanager
 def pages(path):
-    require(all(safe(p) for p in (source.root, path.parent.parent, path.parent, path)))
+    require(path.is_relative_to(library))
+    require(all(safe(p) for p in (path, *path.parents) if p.is_relative_to(library)))
     if path.is_dir():
         items = {}
         for p in path.iterdir():
@@ -117,21 +118,31 @@ def create(job, progress, publish):
     target = folder / (job["chapter"] + ".cbz")
     temp = None
     try:
-        with pages(source.root / job["path"]) as (names, read):
-            require(len(names) > 0)
-            with NamedTemporaryFile(dir=folder, delete=False, suffix=".part") as f:
-                temp = Path(f.name)
-                with ZipFile(f, "w") as out:
-                    total = 0
-                    for i, name in enumerate(names, 1):
-                        progress((i - 1) * 95 // len(names))
-                        data = read(name)
-                        total += len(data)
-                        require(total <= TOTAL)
-                        ext = validate(data)
-                        out.writestr(ZipInfo(f"{i:04}.{ext}"), data)
-                f.flush()
-                os.fsync(f.fileno())
+        import json
+        from books import comic
+
+        paths = json.loads(job["members"]) if job["members"] else [job["path"]]
+        with NamedTemporaryFile(dir=folder, delete=False, suffix=".part") as f:
+            temp = Path(f.name)
+            with ZipFile(f, "w") as out:
+                total = 0
+                i = 0
+                for j, rel in enumerate(paths):
+                    with pages(source.root / rel) as (names, read):
+                        require(len(names) > 0 and i + len(names) < COUNT)
+                        for n, name in enumerate(names):
+                            i += 1
+                            progress(int((j + n / len(names)) * 95 / len(paths)))
+                            data = read(name)
+                            total += len(data)
+                            require(total <= TOTAL)
+                            ext = validate(data)
+                            out.writestr(ZipInfo(f"{i:04}.{ext}"), data)
+                xml = comic(job, i)
+                require(total + len(xml) <= TOTAL)
+                out.writestr(ZipInfo("ComicInfo.xml"), xml)
+            f.flush()
+            os.fsync(f.fileno())
         progress(95)
         with ZipFile(temp) as z:
             require(z.testzip() is None)
