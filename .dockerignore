@@ -1,0 +1,9 @@
+**
+!*.py
+!package*.json
+!pyproject.toml
+!uv.lock
+!tsconfig.json
+!index.html
+!src/
+!src/**

@@ -1,0 +1,1 @@
+{"private":true,"type":"module","scripts":{"build":"tsc && vite build","test":"vitest run","dev":"vite"},"dependencies":{"react":"^19","react-dom":"^19","lucide-react":"latest"},"devDependencies":{"vite":"^7","typescript":"^5","@types/react":"^19","@types/react-dom":"^19","vitest":"^4","jsdom":"^27","@testing-library/react":"latest","prettier":"^3","playwright":"latest"}}
