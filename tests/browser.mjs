@@ -38,9 +38,9 @@ try {
   await click("Importer le dossier inbox");
   await click("Bibliothèque");
   await click("Les îles de verre");
-  await page.getByRole("combobox").nth(2).selectOption("2");
+  await page.getByRole("combobox",{name:"À"}).selectOption("2");
   await click("Sélectionner");
-  await page.screenshot({ path: "docs/serie.png", fullPage: true });
+  await page.screenshot({ path: "docs/phase2.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await click("Créer les CBZ (3)");
   await page
@@ -53,7 +53,33 @@ try {
     ))
   )
     throw Error("Débordement mobile");
-  await page.screenshot({ path: "docs/mobile.png", fullPage: true });
+  await click("Bibliothèque");
+  await click("Les îles de verre");
+  for(let i=0;i<3;i++){
+    const field=page.getByRole("spinbutton").nth(i)
+    await field.fill("1")
+    const saved=page.waitForResponse(r=>r.url().endsWith("/assign")&&r.ok())
+    await field.blur()
+    await saved
+  }
+  await click("Créer le tome 1")
+  await page.getByText(/Terminé · 100/).nth(3).waitFor()
+  await click("Bibliothèque")
+  await click("Les îles de verre")
+  await click("Lire le tome")
+  await click("Suivante")
+  const mode=page.getByLabel("Mode de lecture")
+  await mode.selectOption("double")
+  await page.getByAltText("Page 3").waitFor()
+  await mode.selectOption("vertical")
+  await page.getByAltText("Page 1").waitFor()
+  await mode.selectOption("simple")
+  await click("← Fermer")
+  await page.reload()
+  await click("Reprendre la lecture")
+  await page.getByAltText("Page 2").waitFor()
+  await page.waitForFunction(()=>document.querySelector(".reader img")?.naturalWidth>0)
+  if(!(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)))throw Error("Lecteur trop large")
   console.log("OK", url);
 } finally {
   server.kill();

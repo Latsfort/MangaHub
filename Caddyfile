@@ -1,0 +1,10 @@
+https://{$LAN_IP} {
+    tls internal
+    basic_auth {
+        manga {$HASH}
+    }
+    reverse_proxy mangahub:8787 {
+        header_up Host 127.0.0.1
+        header_up -Authorization
+    }
+}

@@ -18,7 +18,16 @@ const pages = [
   "Paramètres",
 ];
 const icons = [House, Compass, Library, Activity, Database, Settings];
-type Chapter = {
+import { request } from "./api";
+import Reader from "./Reader";
+import { Detail, Discover, Sources, type RecordData } from "./Discover";
+export type Chapter = {
+  page?: number;
+  total?: number;
+  updated?: number;
+  volume?: number;
+  manual?: boolean;
+  bundle?: boolean;
   id: string;
   title: string;
   edition: string;
@@ -29,7 +38,11 @@ type Chapter = {
   error: string;
   output: string;
 };
-type Data = { chapters: Chapter[]; source: string };
+type Data = {
+  chapters: Chapter[];
+  source: string;
+  metadata?: Record<string, RecordData>;
+};
 const labels: Record<string, string> = {
   queued: "En attente",
   running: "En cours",
@@ -38,24 +51,34 @@ const labels: Record<string, string> = {
   cancelled: "Annulé",
   cancelling: "Annulation",
 };
-async function request(path: string, body?: object) {
-  const response = await fetch(
-    "/api/" + path,
-    body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
-  if (!response.ok) {
-    const detail = (await response.json()).detail;
-    throw Error(typeof detail === "string" ? detail : "Requête refusée");
-  }
-  return response.json();
+export function audit(list: Chapter[]) {
+  const nums = list
+    .filter((c) => !c.bundle)
+    .map((c) =>
+      c.name
+        .replace(/\.cbz$/i, "")
+        .match(
+          /(?:^|[ ._-])(?:chapitre|chapter|ch|c)[ ._-]*(\d+)\b(?![.,]\d)|^(\d+)$/i,
+        ),
+    )
+    .filter(Boolean)
+    .map((m) => Number(m![1] || m![2]))
+    .sort((a, b) => a - b);
+  const issues: string[] = [];
+  nums.forEach((n, i) => {
+    const prev = nums[i - 1];
+    if (n === prev) issues.push("Doublon " + n);
+    if (n > prev + 1)
+      issues.push(
+        "Manque " + (prev + 1) + (n > prev + 2 ? " à " + (n - 1) : ""),
+      );
+  });
+  return issues.join(" · ");
 }
 export default function App() {
+  const [reading, read] = useState<Chapter>(),
+    [filter, limit] = useState("all"),
+    [sort, order] = useState("az");
   const [page, go] = useState(0),
     [data, set] = useState<Data>(),
     [error, fail] = useState(""),
@@ -75,6 +98,7 @@ export default function App() {
     go(i);
     open("");
     search("");
+    limit("all");
     reset();
   }
   async function update(path = "catalog", body?: object) {
@@ -84,7 +108,7 @@ export default function App() {
       set(await request(path, body));
       if (body) {
         reset();
-        if (path === "jobs") navigate(3);
+        if (path === "jobs" || path === "volume") navigate(3);
       }
     } catch (e) {
       fail(e instanceof Error ? e.message : "Erreur de connexion");
@@ -107,11 +131,46 @@ export default function App() {
     }
   }, [active, busy, data]);
   const catalog = chapters.filter((c) => c.available || c.status === "done");
-  const titles = Array.from(new Set(catalog.map((c) => c.title))).filter((t) =>
-    t.toLowerCase().includes(query.trim().toLowerCase()),
-  );
+  const meta = data?.metadata ?? {};
+  const groups = new Map<string, Chapter[]>();
+  for (const c of catalog) {
+    if (!groups.has(c.title)) groups.set(c.title, []);
+    groups.get(c.title)!.push(c);
+  }
+  const latest = (t: string) =>
+    Math.max(0, ...groups.get(t)!.map((c) => c.updated || 0));
+  const titles = Array.from(groups.keys())
+    .filter((t) => {
+      const m = meta[t];
+      return (
+        [
+          t,
+          m?.title,
+          ...(m?.aliases || []),
+          ...(m?.authors || []),
+          ...(m?.genres || []),
+        ].some((s) => s?.toLowerCase().includes(query.trim().toLowerCase())) &&
+        (filter === "all" ||
+          (filter === "started"
+            ? latest(t) > 0
+            : filter === "new"
+              ? !latest(t)
+              : groups.get(t)!.some((c) => c.bundle)))
+      );
+    })
+    .sort((a, b) =>
+      sort === "recent"
+        ? latest(b) - latest(a)
+        : sort === "count"
+          ? groups.get(b)!.length - groups.get(a)!.length
+          : a.localeCompare(b, "fr", { numeric: true }),
+    );
+  const resume = catalog
+    .filter((c) => c.page)
+    .sort((a, b) => b.updated! - a.updated!)[0];
   const series = catalog.filter((c) => c.title === title);
-  const list = series.filter((c) => c.edition === edition);
+  const list = series.filter((c) => c.edition === edition && !c.bundle);
+  const volumes = series.filter((c) => c.edition === edition && c.bundle);
   const eligible = (c: Chapter) =>
     !!c.available && (!c.status || ["failed", "cancelled"].includes(c.status));
   const scan = (
@@ -124,6 +183,16 @@ export default function App() {
       Importer le dossier inbox
     </button>
   );
+  if (reading)
+    return (
+      <Reader
+        book={reading}
+        close={() => {
+          read(undefined);
+          update();
+        }}
+      />
+    );
   return (
     <>
       <aside>
@@ -159,9 +228,22 @@ export default function App() {
         )}
         {data && (
           <>
-            {page === 0 && (
+            {page === 1 && !title && (
+              <Discover title="" refresh={() => update()} />
+            )}
+            {page === 0 && !title && (
               <section className="hero">
                 <small>COLLECTION LOCALE</small>
+                {resume && (
+                  <>
+                    <h2>
+                      {resume.title} · {resume.name}
+                    </h2>
+                    <button className="primary" onClick={() => read(resume)}>
+                      Reprendre la lecture
+                    </button>
+                  </>
+                )}
                 <h2>{titles.length} série(s) dans la bibliothèque</h2>
                 <p>
                   {jobs.filter((c) => c.status === "done").length} CBZ créés ·{" "}
@@ -175,13 +257,34 @@ export default function App() {
             {page < 3 && !title && (
               <>
                 <h2>{page === 0 ? "Mes séries" : "Catalogue local"}</h2>
-                <input
-                  type="search"
-                  aria-label="Rechercher une série"
-                  placeholder="Rechercher une série…"
-                  value={query}
-                  onChange={(e) => search(e.target.value)}
-                />
+                <div className="filters">
+                  <input
+                    type="search"
+                    aria-label="Rechercher une série"
+                    placeholder="Rechercher une série…"
+                    value={query}
+                    onChange={(e) => search(e.target.value)}
+                  />
+                  <select
+                    aria-label="Filtrer"
+                    value={filter}
+                    onChange={(e) => limit(e.target.value)}
+                  >
+                    <option value="all">Toutes les séries</option>
+                    <option value="started">Déjà ouvertes</option>
+                    <option value="new">Non lues</option>
+                    <option value="volumes">Avec tomes</option>
+                  </select>
+                  <select
+                    aria-label="Trier"
+                    value={sort}
+                    onChange={(e) => order(e.target.value)}
+                  >
+                    <option value="az">Titre A–Z</option>
+                    <option value="recent">Lecture récente</option>
+                    <option value="count">Taille de collection</option>
+                  </select>
+                </div>
                 {!titles.length && (
                   <p>
                     {query
@@ -191,7 +294,9 @@ export default function App() {
                 )}
                 <div className="grid">
                   {titles.map((t) => {
-                    const rows = catalog.filter((c) => c.title === t);
+                    const rows = groups.get(t)!;
+                    const cover = meta[t]?.cover;
+                    const first = rows.find((c) => !c.bundle || c.output);
                     return (
                       <button
                         className="tile"
@@ -202,10 +307,23 @@ export default function App() {
                           reset();
                         }}
                       >
+                        {first && (
+                          <img
+                            className="cover"
+                            loading="lazy"
+                            alt=""
+                            src={
+                              cover
+                                ? "/api/cover/" + cover
+                                : "/api/read/" + first.id + "/1"
+                            }
+                            onError={(e) => (e.currentTarget.hidden = true)}
+                          />
+                        )}
                         <b>{t}</b>
                         <span>
                           {new Set(rows.map((c) => c.edition)).size} édition(s)
-                          · {rows.length} chapitre(s)
+                          · {rows.filter((c) => !c.bundle).length} chapitre(s)
                         </span>
                       </button>
                     );
@@ -217,6 +335,8 @@ export default function App() {
               <>
                 <button onClick={() => open("")}>← Retour</button>
                 <h2>{title}</h2>
+                {meta[title] && <Detail item={meta[title]} />}
+                <Discover title={title} refresh={() => update()} />
                 <label>
                   Édition et langue{" "}
                   <select
@@ -265,9 +385,37 @@ export default function App() {
                     </button>
                   </div>
                 )}
+                {audit(list) && <p role="status">{audit(list)}</p>}
+                <div className="filters">
+                  {Array.from(
+                    new Set(list.map((c) => c.volume).filter(Boolean)),
+                  ).map((v) => (
+                    <button
+                      key={v}
+                      disabled={busy}
+                      onClick={() =>
+                        update("volume", {
+                          id: list.find((c) => c.volume === v)!.id,
+                          volume: v,
+                        })
+                      }
+                    >
+                      Créer le tome {v}
+                    </button>
+                  ))}
+                </div>
+                {volumes.map((c) => (
+                  <div key={c.id} className="row">
+                    {c.name} · {labels[c.status!]}{" "}
+                    {c.output && (
+                      <button onClick={() => read(c)}>Lire le tome</button>
+                    )}
+                  </div>
+                ))}
                 {list.map((c) => (
-                  <label className="row" key={c.id}>
+                  <div className="row" key={c.id}>
                     <input
+                      aria-label={c.name}
                       type="checkbox"
                       disabled={!eligible(c)}
                       checked={ids.includes(c.id)}
@@ -280,8 +428,39 @@ export default function App() {
                       }
                     />
                     {c.name} <span>{labels[c.status!]}</span>
-                    {c.output && <code>{c.output}</code>}
-                  </label>
+                    <label>
+                      Tome{" "}
+                      <input
+                        className="volume"
+                        key={c.volume || 0}
+                        type="number"
+                        min="1"
+                        max="9999"
+                        defaultValue={c.volume || ""}
+                        onBlur={(e) => {
+                          if (
+                            e.target.validity.valid &&
+                            +e.target.value !== (c.volume || 0)
+                          )
+                            update("assign", {
+                              id: c.id,
+                              volume: +e.target.value || null,
+                            });
+                        }}
+                      />
+                    </label>
+                    <button onClick={() => read(c)}>
+                      {c.page
+                        ? "Reprendre · " + c.page + "/" + c.total
+                        : "Lire"}
+                    </button>
+                    {c.output && (
+                      <details>
+                        <summary>Fichier</summary>
+                        <code>{c.output}</code>
+                      </details>
+                    )}
+                  </div>
                 ))}
                 <button
                   className="primary"
@@ -329,6 +508,7 @@ export default function App() {
                   </section>
                 ))
               ))}
+            {page === 4 && <Sources />}
             {page === 4 && (
               <section>
                 <h2>Fichiers locaux</h2>

@@ -1,0 +1,15 @@
+services:
+  gateway:
+    image: caddy:2-alpine
+    depends_on:
+      - mangahub
+    ports:
+      - "${LAN_IP:?Adresse LAN requise}:8443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    environment:
+      LAN_IP: ${LAN_IP:?Adresse requise}
+      HASH: ${LAN_HASH:?Empreinte bcrypt requise}
+volumes:
+  certificates:
