@@ -1,0 +1,40 @@
+name: Linux and Docker
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.14"
+      - run: uv sync --frozen
+      - run: uv run python -m pytest -q
+      - run: npm ci && npm run build && npm test
+      - run: npx playwright install --with-deps chromium --only-shell && node tests/browser.mjs
+      - run: docker compose config && docker compose up --wait --build
+      - run: curl -fsS http://127.0.0.1:8787/api/health
+      - name: Check optional authenticated TLS gateway on loopback
+        env:
+          LAN_IP: 127.0.0.1
+        run: |
+          export COMPOSE_FILE=compose.yaml:compose.lan.yaml
+          password=$(openssl rand -hex 18)
+          export LAN_HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$password")
+          docker compose up -d gateway
+          trap 'docker compose logs gateway' ERR
+          for n in {1..20}; do
+            docker compose cp gateway:/data/caddy/pki/authorities/local/root.crt ./root.crt && break
+            sleep 1
+          done
+          url=https://127.0.0.1:8443/api/health
+          test "$(curl --retry 5 --retry-all-errors -sS --cacert root.crt -o /dev/null -w '%{http_code}' "$url")" = 401
+          curl --cacert root.crt -fsS -u "manga:$password" "$url"
+      - if: always()
+        run: docker compose logs mangahub && docker compose down --remove-orphans
