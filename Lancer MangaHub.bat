@@ -8,13 +8,15 @@ uv sync --frozen --no-dev --inexact
 if errorlevel 1 goto failed
 where npm.cmd >nul 2>nul
 if errorlevel 1 goto prebuilt
-call npm.cmd ci
-if errorlevel 1 goto failed
+if not exist node_modules\.bin\vite.cmd (
+    call npm.cmd ci
+    if errorlevel 1 goto failed
+)
 call npm.cmd run build
 if errorlevel 1 goto failed
 :prebuilt
 if not exist dist\index.html goto missing
-".venv\Scripts\python.exe" launch.py
+".venv\Scripts\python.exe" launch.py %1
 if errorlevel 1 goto failed
 exit /b 0
 :missing

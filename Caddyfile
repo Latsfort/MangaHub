@@ -1,3 +1,7 @@
+{
+    default_sni {$LAN_IP}
+}
+
 https://{$LAN_IP} {
     tls internal
     basic_auth {
