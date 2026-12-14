@@ -1,12 +1,17 @@
-import hashlib, json, re, time
+import hashlib
+import json
+import re
+import time
 from xml.etree import ElementTree as ET
+
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
+
 import db as storage
-from db import db
-from providers import catalog, source, natural, safe, language
-from archive import pages, validate
 import worker
+from archive import MEDIA_ERRORS, pages, validate
+from db import db
+from providers import catalog, language, natural, safe, source
 
 router = APIRouter(prefix="/api")
 
@@ -132,7 +137,7 @@ def read(key, index=None):
             )
     except HTTPException:
         raise
-    except Exception:
+    except MEDIA_ERRORS:
         raise HTTPException(
             422, "Lecture impossible, vérifiez l’archive et ses images."
         )

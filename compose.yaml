@@ -1,6 +1,8 @@
 services:
   mangahub:
     build: .
+    environment:
+      KITSU_HOST: ${KITSU_HOST:-kitsu.io}
     ports:
       - "127.0.0.1:${PORT:-8787}:8787"
     volumes:

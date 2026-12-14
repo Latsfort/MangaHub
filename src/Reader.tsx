@@ -19,8 +19,8 @@ export default function Reader({
   const double = mode === "double",
     vertical = mode === "vertical",
     step = double ? 2 : 1;
-  const next = () => move((p) => (p + step <= total ? p + step : p));
-  const prev = () => move((p) => Math.max(1, p - step));
+  const next = () => jump(page + step <= total ? page + step : page);
+  const prev = () => jump(Math.max(1, page - step));
   const exit = () => pending.current.finally(close);
   useEffect(() => {
     request("read/" + book.id)

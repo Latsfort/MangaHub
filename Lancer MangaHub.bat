@@ -4,7 +4,7 @@ cd /d "%~dp0"
 if not defined PORT set PORT=8787
 where uv >nul 2>nul
 if errorlevel 1 goto missing
-uv sync --frozen --no-dev
+uv sync --frozen --no-dev --inexact
 if errorlevel 1 goto failed
 where npm.cmd >nul 2>nul
 if errorlevel 1 goto prebuilt

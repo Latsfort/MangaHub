@@ -138,3 +138,89 @@ def test_cancel_before_publish(isolated, monkeypatch):
     worker.step()
     assert providers.catalog()["chapters"][0]["status"] == "cancelled"
     assert not list((db.library / "cbz").iterdir())
+
+
+def test_v1_migration(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "config", tmp_path)
+    with db.db() as c:
+        c.executescript("""
+        CREATE TABLE chapters(id TEXT PRIMARY KEY,title TEXT,edition TEXT,name TEXT,path TEXT,available INTEGER);
+        CREATE TABLE jobs(id INTEGER PRIMARY KEY,chapter TEXT UNIQUE,status TEXT,progress INTEGER,error TEXT,output TEXT);
+        INSERT INTO chapters VALUES('old','Atlas','FR','1','Atlas/FR/1',1);
+        INSERT INTO jobs VALUES(1,'old','done',100,NULL,'cbz/old.cbz');
+        PRAGMA user_version=1;
+        """)
+    db.migrate()
+    db.migrate()
+    assert providers.catalog()["chapters"][0]["output"] == "cbz/old.cbz"
+
+
+def test_volume_and_reader(isolated):
+    from xml.etree import ElementTree as ET
+
+    from books import Assignment, assign, bundle, read
+
+    for n in (10, 2):
+        folder = isolated / f"Tome 3 Ch {n}"
+        folder.mkdir()
+        (folder / "1.png").write_bytes(png("blue" if n == 10 else "red"))
+    providers.source.scan()
+    chapter = providers.catalog()["chapters"][0]
+    assert chapter["volume"] == 3
+    choice = Assignment(id=chapter["id"], volume=4)
+    assign(choice)
+    providers.source.scan()
+    assert providers.catalog()["chapters"][0]["volume"] == 4
+    choice.volume = 3
+    assign(choice)
+    bundle(choice)
+    worker.step()
+    tome = next(c for c in providers.catalog()["chapters"] if c["bundle"])
+    assert read(tome["id"], 1).body == png("red")
+    with ZipFile(db.library / tome["output"]) as z:
+        xml = ET.fromstring(z.read("ComicInfo.xml"))
+        assert xml.findtext("PageCount") == "2"
+        assert xml.findtext("Volume") == "3"
+        assert xml.findtext("LanguageISO") == "fr"
+    with TestClient(app) as api:
+        assert (
+            api.post("/api/position", json={"id": tome["id"], "page": 3}).status_code
+            == 422
+        )
+        assert api.post("/api/position", json={"id": tome["id"], "page": 2}).is_success
+        assert api.get("/api/read/" + tome["id"] + "/2").content == png("blue")
+
+
+def test_permissions_and_cache(monkeypatch):
+    from fastapi import HTTPException
+
+    import remote
+
+    for url in [
+        "https://localhost/",
+        "http://kitsu.io/",
+        "https://kitsu.io@127.0.0.1/",
+    ]:
+        with pytest.raises(HTTPException):
+            remote.fetch(url)
+    monkeypatch.setattr(
+        remote.socket,
+        "getaddrinfo",
+        lambda *a, **kw: [(0, 0, 0, 0, ("127.0.0.1", 443))],
+    )
+    with pytest.raises(HTTPException):
+        remote.fetch("https://kitsu.io/")
+    calls = []
+
+    def deny(url):
+        calls.append(url)
+        return b'{"isPublicDomain":false}'
+
+    monkeypatch.setattr(remote, "fetch", deny)
+    remote.lookup("test")
+    remote.lookup("test")
+    assert calls == ["test"]
+    with pytest.raises(HTTPException) as exc:
+        remote.collect(123)
+    assert exc.value.status_code == 403
+    assert len(calls) == 2

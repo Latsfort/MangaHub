@@ -1,13 +1,26 @@
 import os
 import stat
 import struct
+import zlib
 from contextlib import contextmanager
 from io import BytesIO
 from pathlib import Path, PurePosixPath
 from tempfile import NamedTemporaryFile
-from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile, ZipInfo
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile, ZipInfo
 
 from PIL import Image
+
+MEDIA_ERRORS = (
+    OSError,
+    ValueError,
+    RuntimeError,
+    SyntaxError,
+    EOFError,
+    BadZipFile,
+    struct.error,
+    zlib.error,
+    Image.DecompressionBombError,
+)
 
 from db import library
 from providers import natural, safe, source
@@ -119,6 +132,7 @@ def create(job, progress, publish):
     temp = None
     try:
         import json
+
         from books import comic
 
         paths = json.loads(job["members"]) if job["members"] else [job["path"]]

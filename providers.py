@@ -135,6 +135,15 @@ class Local:
                             raise ValueError("Limite de 20 000 chapitres dépassée")
         with db() as c:
             c.execute("update chapters set available=0 where members is null")
+            for job in c.execute(
+                "select id,output from jobs where status='done'"
+            ).fetchall():
+                output = library / job["output"]
+                if not safe(output) or not output.is_file():
+                    c.execute(
+                        "update jobs set status='failed',progress=0,output=null,error='Archive absente, relancez la création' where id=?",
+                        (job["id"],),
+                    )
             c.executemany(
                 "insert into chapters(id,title,edition,name,path,available) values(?,?,?,?,?,1) on conflict(id) do update set available=1",
                 rows,
@@ -179,8 +188,8 @@ def catalog():
 
 
 def allowed_domains():
-    # No remote adapter is approved yet. Reject even syntactically valid hosts.
+    # Custom hosts cannot extend the approved list in remote.py.
     domains = os.getenv("PROVIDER_DOMAINS", "").split(",")
     if any(d.strip() for d in domains):
-        raise ValueError("Aucun domaine distant autorisé")
+        raise ValueError("Aucun domaine personnalisé autorisé")
     return frozenset()

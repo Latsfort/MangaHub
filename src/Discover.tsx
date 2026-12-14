@@ -14,6 +14,12 @@ export type RecordData = {
   warning?: string;
   rights?: string;
   editions?: number;
+  translations?: {
+    title: string;
+    languages: string[];
+    publisher: string;
+    isbn: string;
+  }[];
 };
 export function Detail({ item: r }: { item: RecordData }) {
   return (
@@ -31,6 +37,16 @@ export function Detail({ item: r }: { item: RecordData }) {
         </p>
       )}
       <p>{r.aliases?.join(" · ")}</p>
+      {r.translations?.length ? (
+        <details>
+          <summary>Éditions et traductions</summary>
+          {r.translations.map((t, i) => (
+            <p key={i}>
+              {t.title} · {t.languages.join(", ")} · {t.publisher} {t.isbn}
+            </p>
+          ))}
+        </details>
+      ) : null}
       <details>
         <summary>Synopsis</summary>
         {r.summary || "Non renseigné"}

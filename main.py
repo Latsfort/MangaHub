@@ -5,9 +5,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
-import worker
-import remote
 import books
+import remote
+import worker
 from db import db, migrate
 from providers import allowed_domains, catalog, source
 
@@ -57,7 +57,16 @@ async def local_only(request: Request, call_next):
         )
     ):
         return Response(status_code=403)
-    return await call_next(request)
+    if (
+        request.url.path.startswith("/api/")
+        and request.headers.get("sec-fetch-site") == "cross-site"
+    ):
+        return Response(status_code=403)
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.get("/api/catalog")

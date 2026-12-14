@@ -20,5 +20,20 @@ jobs:
       - run: npx playwright install --with-deps chromium --only-shell && node tests/browser.mjs
       - run: docker compose config && docker compose up --wait --build
       - run: curl -fsS http://127.0.0.1:8787/api/health
+      - name: Check optional authenticated TLS gateway on loopback
+        env:
+          LAN_IP: 127.0.0.1
+        run: |
+          export COMPOSE_FILE=compose.yaml:compose.lan.yaml
+          password=$(openssl rand -hex 18)
+          export LAN_HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$password")
+          docker compose up -d gateway
+          for n in {1..20}; do
+            docker compose cp gateway:/data/caddy/pki/authorities/local/root.crt ./root.crt && break
+            sleep 1
+          done
+          url=https://127.0.0.1:8443/api/health
+          test "$(curl -sS --cacert root.crt -o /dev/null -w '%{http_code}' "$url")" = 401
+          curl --cacert root.crt -fsS -u "manga:$password" "$url"
       - if: always()
-        run: docker compose logs && docker compose down
+        run: docker compose logs mangahub && docker compose down --remove-orphans
