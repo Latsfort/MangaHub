@@ -29,6 +29,7 @@ const icons = [
   CalendarDays,
 ];
 import Tracking from "./Tracking";
+import Imports from "./Imports";
 import { request } from "./api";
 import Reader from "./Reader";
 import { Detail, Discover, Sources, type RecordData } from "./Discover";
@@ -264,6 +265,13 @@ export default function App() {
                   Ouvrir la bibliothèque →
                 </button>
               </section>
+            )}
+            {(page === 4 || (page === 2 && !title)) && (
+              <Imports
+                key={page}
+                sources={page === 4}
+                refresh={() => update()}
+              />
             )}
             {page < 3 && !title && (
               <>

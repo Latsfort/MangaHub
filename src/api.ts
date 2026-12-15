@@ -10,8 +10,12 @@ export async function request(path: string, body?: object) {
       : {},
   );
   if (!response.ok) {
-    const detail = (await response.json()).detail;
-    throw Error(typeof detail === "string" ? detail : "Requête refusée");
+    const detail = (await response.json().catch(() => ({}))).detail;
+    throw Error(
+      typeof detail === "string"
+        ? detail
+        : "Requête refusée · HTTP " + response.status,
+    );
   }
   return response.json();
 }

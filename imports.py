@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from archive import MEDIA_ERRORS, TOTAL
-from bookfiles import verify
+from bookfiles import ImportProblem, verify
 from connectors import component
 from db import db
 from providers import safe, source
@@ -45,7 +45,7 @@ def prepare():
         or base.resolve().is_relative_to(inbox)
         or inbox.is_relative_to(base.resolve())
     ):
-        raise ValueError("Racine absente, liée ou en conflit avec inbox")
+        raise ImportProblem("Racine absente, liée ou en conflit avec inbox")
     return base
 
 
@@ -60,14 +60,19 @@ def children(parent):
 
 def valid(s):
     if not s.strip() or Path(s).is_reserved():
-        raise ValueError("Nom vide ou réservé")
-    return component(s)
+        raise ImportProblem("Nom vide ou réservé")
+    try:
+        return component(s)
+    except ValueError as exc:
+        raise ImportProblem(
+            "Nom invalide · 100 caractères maximum, sans séparateur ni caractère réservé"
+        ) from exc
 
 
 def file_name(s):
     valid(s)
     if Path(s).suffix.lower() not in SUFFIXES:
-        raise ValueError("Format attendu : CBZ ou EPUB")
+        raise ImportProblem("Format attendu : CBZ ou EPUB")
     return Path(s).stem + ".cbz"
 
 
@@ -80,17 +85,9 @@ def reason(exc):
         return "Archive ZIP illisible ou incomplète"
     if isinstance(exc, OSError):
         return "Erreur de fichier · vérifier le montage, les images et l’espace libre"
-    if type(exc) is ValueError and exc.args and exc.__traceback__:
-        import traceback
-
-        if Path(traceback.extract_tb(exc.__traceback__)[-1].filename).name in {
-            "bookfiles.py",
-            "archive.py",
-            "connectors.py",
-            "imports.py",
-        }:
-            return str(exc)[:180]
-    return "Archive invalide, métadonnées XML incorrectes ou protection détectée"
+    if isinstance(exc, ImportProblem):
+        return str(exc)
+    return "Archive invalide · vérifier le format, la taille et la structure des pages"
 
 
 def digest(path):
@@ -103,9 +100,9 @@ def publish(path, title, edition, name):
     target = folder / file_name(name)
     for p in (source.root, folder.parent, folder):
         if not safe(p):
-            raise ValueError("Dossier non autorisé")
+            raise ImportProblem("Dossier non autorisé")
     if not safe(target):
-        raise ValueError("Chemin cible refusé")
+        raise ImportProblem("Chemin cible refusé")
     with tempfile.TemporaryDirectory(dir=source.root.parent, prefix=".book-") as work:
         output = Path(work) / "pages.cbz" if name.lower().endswith(".epub") else None
         count = verify(path, output)
@@ -149,7 +146,7 @@ def location(name):
         or selected.is_junction()
         or not selected.resolve().is_relative_to(base.resolve())
     ):
-        raise ValueError("Dossier introuvable ou non autorisé")
+        raise ImportProblem("Dossier introuvable ou non autorisé")
     return selected
 
 
@@ -177,7 +174,7 @@ def candidates(row):
 def signature(p):
     s = p.stat()
     if not stat.S_ISREG(s.st_mode) or not 0 < s.st_size <= LIMIT:
-        raise ValueError("Fichier vide ou trop volumineux")
+        raise ImportProblem("Fichier vide ou trop volumineux")
     return f"{s.st_size}:{s.st_mtime_ns}"
 
 
@@ -198,25 +195,27 @@ def copy_import(p, stamp, title, edition):
         ):
             while chunk := src.read(1024**2):
                 if out.tell() + len(chunk) > LIMIT:
-                    raise ValueError("Fichier trop volumineux")
+                    raise ImportProblem("Fichier trop volumineux")
                 out.write(chunk)
         if signature(p) != stamp:
-            raise ValueError("Copie en cours, réessayer")
+            raise ImportProblem("Copie en cours, réessayer")
         return publish(path, title, edition, p.name)
 
 
 def scan(row, manual=False):
     key = row["id"]
     ok = failed = waiting = 0
+    with db() as c:
+        known = {
+            r["path"]: r
+            for r in c.execute("select * from observations where folder=?", (key,))
+        }
     try:
         for i, (p, title, edition) in enumerate(candidates(row)):
             if i >= 10000:
-                raise ValueError("Limite de 10 000 archives par dossier")
+                raise ImportProblem("Limite de 10 000 archives par dossier")
             rel = p.relative_to(root()).as_posix()
-            with db() as c:
-                prev = c.execute(
-                    "select * from observations where folder=? and path=?", (key, rel)
-                ).fetchone()
+            prev = known.pop(rel, None)
             stamp = ""
             try:
                 stamp = signature(p)
@@ -246,6 +245,11 @@ def scan(row, manual=False):
                     c.execute(
                         "insert into history(label,detail) values(?,?)", (rel, detail)
                     )
+        with db() as c:
+            c.executemany(
+                "delete from observations where folder=? and path=?",
+                [(key, path) for path in known],
+            )
         note = f"{ok} importée(s) · {waiting} en attente · {failed} erreur(s)"
         if not ok + failed + waiting:
             note = (

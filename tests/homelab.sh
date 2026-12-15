@@ -5,7 +5,9 @@ test "${GITHUB_ACTIONS:-}" = true || { echo "CI only"; exit 1; }
 tmp=$(mktemp -d)
 export CONFIG_DIR="$tmp/config" LIBRARY_DIR="$tmp/library" TLS_DIR="$tmp/tls"
 export LAN_IP=127.0.0.1 LAN_PORT=18443 PUID=$(id -u) PGID=$(id -g)
-export COMPOSE_FILE=compose.homelab.yaml COMPOSE_PROJECT_NAME=hubcheck
+export COMPOSE_FILE=compose.homelab.yaml:compose.imports.yaml COMPOSE_PROJECT_NAME=hubcheck
+export IMPORT_DIR="$tmp/external"
+mkdir -p "$IMPORT_DIR/Partage/Vague"
 export VERSION=ci
 mkdir -p "$CONFIG_DIR" "$LIBRARY_DIR/inbox/Atlas/FR/1" "$TLS_DIR"
 docker build -t mangahub:ci .
@@ -31,6 +33,12 @@ test "$(find "$LIBRARY_DIR/exports" -name '*.cbz' | wc -l)" = 1
 file=$(find "$LIBRARY_DIR/exports" -name '*.cbz' -print -quit)
 test "$(stat -c '%u:%g:%a' "$file")" = "$PUID:$PGID:640"
 unzip -t "$file"
+cp "$file" "$IMPORT_DIR/Partage/Vague/1.cbz"
+docker inspect "$(docker compose ps -q mangahub)" | jq -e '.[0].Mounts[] | select(.Destination=="/imports" and .RW==false)'
+api "$url/imports" -d '{"folder":"Partage","layout":"series","edition":"FR - Externe"}'
+api "$url/imports/1/scan" -d '{}' | grep -q '1 importée'
+api "$url/catalog" | grep -q 'Vague'
+cmp "$file" "$IMPORT_DIR/Partage/Vague/1.cbz"
 docker compose down
 tar -C "$tmp" -cf "$tmp/copy.tar" config library
 mkdir "$tmp/restore"

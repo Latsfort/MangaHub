@@ -137,8 +137,11 @@ def books(page: int = Query(default=0, ge=0, le=100000)):
 def acquire(key: str, title: str, edition: str):
     if not re.fullmatch("[a-zA-Z0-9_-]{1,64}", key):
         raise HTTPException(400, "Identifiant invalide")
-    with response("/" + key) as res:
-        book = book_info(parse(res))
+    try:
+        with response("/" + key) as res:
+            book = book_info(parse(res))
+    except (KeyError, TypeError) as exc:
+        raise HTTPException(502, "Fiche Komga incompatible") from exc
     if not book["format"]:
         raise HTTPException(415, "Ce livre n’est pas un CBZ ou EPUB compatible")
     name = book["name"] + "." + book["format"]

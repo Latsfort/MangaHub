@@ -9,7 +9,9 @@ from PIL import Image
 
 import archive
 import automation as auto
+import books
 import db
+import imports
 import providers
 import worker
 from main import app
@@ -17,6 +19,9 @@ from main import app
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
+    monkeypatch.delenv("IMPORT_ROOT", raising=False)
+    monkeypatch.delenv("KOMGA_URL", raising=False)
+    monkeypatch.delenv("EXPORT_READERS", raising=False)
     monkeypatch.setattr(db, "config", tmp_path / "cfg")
     for module in (db, providers, archive):
         monkeypatch.setattr(module, "library", tmp_path)
@@ -31,6 +36,122 @@ def png(color):
     f = BytesIO()
     Image.new("RGB", (25, 25), color).save(f, "PNG")
     return f.getvalue()
+
+
+def comic_zip(name="1.png", color="red"):
+    f = BytesIO()
+    with ZipFile(f, "w") as z:
+        z.writestr(name, png(color))
+    return f.getvalue()
+
+
+def epub(extra=False, href="../images/2.png"):
+    f = BytesIO()
+    with ZipFile(f, "w") as z:
+        z.writestr("mimetype", "application/epub+zip")
+        z.writestr(
+            "META-INF/container.xml",
+            '<container><rootfiles><rootfile full-path="Book/content.opf"/></rootfiles></container>',
+        )
+        z.writestr(
+            "Book/content.opf",
+            '<package xmlns="http://www.idpf.org/2007/opf"><manifest><item id="a" href="images/1.png" media-type="image/png"/><item id="b" href="pages/p.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="b"/><itemref idref="a"/></spine></package>',
+        )
+        z.writestr(
+            "Book/pages/p.xhtml",
+            f'<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="{href}"/></body></html>',
+        )
+        z.writestr("Book/images/2.png", png("green"))
+        z.writestr("Book/images/1.png", png("red"))
+        if extra:
+            z.writestr("META-INF/encryption.xml", "<encryption/>")
+    return f.getvalue()
+
+
+def upload(api, name, raw, **headers):
+    return api.post(
+        "/api/imports/upload",
+        params={"title": "Atlas", "edition": "FR - A", "name": name},
+        content=raw,
+        headers={"content-type": "application/octet-stream", **headers},
+    )
+
+
+def test_upload_conflict(isolated):
+    raw = comic_zip()
+    with TestClient(app) as api:
+        assert upload(api, "1.cbz", raw).is_success
+        assert "Déjà présent" in upload(api, "1.cbz", raw).json()["message"]
+        assert upload(api, "1.cbz", comic_zip(color="blue")).status_code == 422
+        assert upload(api, "../1.cbz", raw).status_code == 422
+        assert (
+            upload(
+                api, "cross.cbz", raw, **{"sec-fetch-site": "cross-site"}
+            ).status_code
+            == 403
+        )
+        assert (isolated / "1.cbz").read_bytes() == raw
+
+
+def test_epub_spine(isolated):
+    with TestClient(app) as api:
+        assert upload(api, "Tome 1.epub", epub()).is_success
+        assert upload(api, "Non.epub", epub(True)).status_code == 422
+        assert (
+            upload(
+                api, "Non.epub", epub(href="https://invalid.example/a.png")
+            ).status_code
+            == 422
+        )
+        assert (
+            upload(api, "Non.epub", epub(href="../../../../outside")).status_code == 422
+        )
+        assert not (isolated / "Non.cbz").exists()
+        key = providers.catalog()["chapters"][0]["id"]
+        assert books.read(key, 1).body == png("green")
+        assert books.read(key, 2).body == png("red")
+
+
+@pytest.mark.parametrize(
+    "layout,sub", [("flat", ""), ("series", "Atlas"), ("sources", "Editeur/Atlas")]
+)
+def test_external_layout(isolated, layout, sub):
+    directory = imports.prepare() / "Partage" / sub
+    directory.mkdir(parents=True)
+    orig = directory / "Chapitre 1 (abcdef).cbz"
+    raw = comic_zip()
+    orig.write_bytes(raw)
+    (directory / "broken.cbz").write_bytes(b"bad")
+    row = imports.add(
+        imports.Folder(folder="Partage", title="Atlas", edition="FR - A", layout=layout)
+    )["folders"][0]
+    imports.scan(row)
+    assert not providers.catalog()["chapters"]
+    db.migrate()
+    imports.scan(row)
+    assert len(providers.catalog()["chapters"]) == 1
+    assert providers.catalog()["chapters"][0]["edition"] == (
+        "FR - A - Editeur" if layout == "sources" else "FR - A"
+    )
+    assert len(imports.overview()["folders"][0]["problems"]) == 1
+    imports.manage(row["id"], "stop")
+    assert orig.read_bytes() == raw
+    assert len(providers.catalog()["chapters"]) == 1
+
+
+def test_import_validation(isolated):
+    with TestClient(app) as api:
+        for raw in [comic_zip("../escape.png"), comic_zip("C:/escape.png"), b"invalid"]:
+            assert upload(api, "unsafe.cbz", raw).status_code == 422
+        assert not list(isolated.iterdir())
+        assert (
+            api.post(
+                "/api/imports",
+                json={"layout": "series", "folder": "..", "edition": "FR"},
+            ).status_code
+            == 422
+        )
+        assert api.get("/api/komga").status_code == 409
 
 
 def test_flow(isolated):

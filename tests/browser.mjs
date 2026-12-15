@@ -1,9 +1,16 @@
 import { chromium } from "playwright";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const root = mkdtempSync(join(tmpdir(), "hub-"));
+const python =
+  process.platform === "win32"
+    ? ".venv/Scripts/python.exe"
+    : ".venv/bin/python";
+const external = join(root, "drop", "Mihon", "Source test", "Aurore");
+mkdirSync(external, { recursive: true });
+const file = join(external, "Chapitre 1.cbz");
 const path = join(root, "inbox", "Les îles de verre", "FR · Édition originale");
 for (let n = 1; n <= 5; n++) {
   const folder = join(path, "Chapitre " + n);
@@ -16,12 +23,26 @@ for (let n = 1; n <= 5; n++) {
     ),
   );
 }
+execFileSync(python, [
+  "-c",
+  "import sys,zipfile;z=zipfile.ZipFile(sys.argv[1],'w');z.write(sys.argv[2],'1.png');z.close()",
+  file,
+  join(path, "Chapitre 1", "1.png"),
+]);
 const server = spawn(
   process.platform === "win32"
     ? ".venv/Scripts/python.exe"
     : ".venv/bin/python",
   ["-m", "uvicorn", "main:app", "--port", "0"],
-  { env: { ...process.env, LIBRARY: root, CONFIG: join(root, "config") } },
+  {
+    env: {
+      ...process.env,
+      LIBRARY: root,
+      CONFIG: join(root, "config"),
+      IMPORT_ROOT: "",
+      KOMGA_URL: "",
+    },
+  },
 );
 let browser;
 try {
@@ -33,6 +54,10 @@ try {
   if (!url) throw Error("Démarrage impossible");
   browser = await chromium.launch();
   const page = await browser.newPage();
+  page.on("pageerror", (error) => console.error(error.message));
+  page.on("response", (response) => {
+    if (!response.ok()) console.error(response.status(), response.url());
+  });
   await page.goto(url);
   const click = (text) => page.getByText(text, { exact: true }).click();
   await click("Importer le dossier inbox");
@@ -64,10 +89,15 @@ try {
     await saved;
   }
   await click("Créer le tome 1");
+  await page.getByRole("heading", { name: "Activité", exact: true }).waitFor();
   await page
     .getByText(/Terminé · 100/)
     .nth(3)
-    .waitFor();
+    .waitFor({ timeout: 45000 })
+    .catch(async (e) => {
+      console.error(await page.locator("main").innerText());
+      throw e;
+    });
   await click("Bibliothèque");
   await click("Les îles de verre");
   await click("Lire le tome");
@@ -122,7 +152,6 @@ try {
   await page.reload();
   await click("Suivi");
   await page.getByText(/Éditions suivies · 1/).waitFor();
-  await page.screenshot({ path: "docs/suivi.png", fullPage: true });
   if (
     !(await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -145,6 +174,39 @@ try {
     ))
   )
     throw Error("Lecteur trop large");
+  await click("Sources");
+  await click("Ajouter un dossier surveillé");
+  const form = page.locator(".intake form").first();
+  await form.locator("select").first().selectOption("Mihon");
+  await form.locator("select").last().selectOption("sources");
+  await form.locator("input").fill("FR - Téléchargements");
+  await click("Surveiller");
+  await click("Analyser maintenant");
+  await page.getByText(/1 importée/).waitFor();
+  await click("Bibliothèque Komga");
+  await click("Tester et parcourir Komga");
+  await page.getByText(/KOMGA_URL absent/).waitFor();
+  await page.screenshot({ path: "docs/dossiers.png", fullPage: true });
+  await click("Bibliothèque");
+  await page.getByText("Aurore", { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await click("Importer des CBZ ou EPUB");
+  await page.getByPlaceholder("Titre du manga").fill("Vague");
+  await page.getByPlaceholder("FR - Édition numérique").fill("FR - Lecteur");
+  await page.locator("input[type=file]").setInputFiles(file);
+  await click("Importer les livres");
+  await page.getByText(/Importé · 1 page/).waitFor();
+  if (
+    !(await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ))
+  )
+    throw Error("Import trop large");
+  await click("Vague");
+  await click("Lire");
+  await page.waitForFunction(
+    () => document.querySelector(".reader img")?.naturalWidth > 0,
+  );
   console.log("OK", url);
 } finally {
   server.kill();

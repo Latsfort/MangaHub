@@ -155,7 +155,7 @@ def probe(provider: str):
         note = "Réponse JSON reçue"
     with db() as c:
         event(c, provider, note)
-    return state()
+    return {**state(), "probe": provider + " · " + note}
 
 
 def check(w, now, selected=None):
