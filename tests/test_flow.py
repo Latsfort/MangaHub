@@ -361,4 +361,89 @@ def test_v2_upgrade(tmp_path, monkeypatch):
     db.migrate()
     with db.db() as c:
         assert c.execute("select page from reading").fetchone()[0] == 8
-        assert c.execute("pragma user_version").fetchone()[0] == 3
+        assert c.execute("pragma user_version").fetchone()[0] == 4
+
+
+def test_retry_delayed(isolated, monkeypatch):
+    import errno
+
+    (isolated / "1").mkdir()
+    (isolated / "1" / "1.png").write_bytes(png("blue"))
+    watch()
+    auto.tick()
+
+    def fail(*args):
+        raise OSError(errno.EBUSY, "busy")
+
+    with monkeypatch.context() as m:
+        m.setattr(worker, "create", fail)
+        assert worker.step()
+    worker.recover()
+    assert not worker.step()
+    with db.db() as c:
+        assert c.execute("select attempts from jobs").fetchone()[0] == 1
+        c.execute("update jobs set retry_at=0")
+    assert worker.step()
+    assert providers.catalog()["chapters"][0]["status"] == "done"
+
+
+def test_met_selection(monkeypatch):
+    connector = auto.connectors.Sketchbooks()
+    title, edition = connector.series
+    monkeypatch.setattr(auto.remote, "fetch", lambda url: b'{"objectIDs":[1,2,3,4]}')
+
+    def lookup(url):
+        i = int(url.rsplit("/", 1)[1])
+        return {
+            "objectID": i,
+            "title": f"Hokusai Sketchbooks, volume {i}",
+            "primaryImage": "cover",
+            "artistDisplayName": "Katsushika Hokusai" if i != 2 else "Inconnu",
+            "isPublicDomain": i != 3,
+        }
+
+    monkeypatch.setattr(auto.remote, "lookup", lookup)
+    entries = connector.list({"title": title, "edition": edition})
+    assert [r[0] for r in entries] == ["1", "4"]
+    assert "04" in entries[1][1]
+
+
+def test_edition_language_and_quality():
+    from fastapi import HTTPException
+
+    prefs = auto.Follow(
+        title="Atlas",
+        edition="FR - A",
+        lang="en",
+        provider="local",
+        quality="original",
+        auto=True,
+        minutes=60,
+    )
+    with pytest.raises(HTTPException):
+        auto.follow(prefs)
+    prefs.lang = "fr"
+    prefs.quality = "compact"
+    with pytest.raises(HTTPException):
+        auto.follow(prefs)
+
+
+def test_endpoint_change_invalidates_pending():
+    key = watch("feed")
+    with db.db() as c:
+        c.execute("insert into pending values(?,?)", (key, "1"))
+    auto.change(auto.Endpoint(provider="feed", url="local"))
+    with db.db() as c:
+        assert c.execute("select count(*) from pending").fetchone()[0] == 0
+
+
+def test_explicit_download_license():
+    with pytest.raises(ValueError):
+        auto.connectors.Issue(
+            title="Atlas",
+            edition="FR",
+            number=1,
+            file="1.cbz",
+            sha256="0" * 64,
+            license="All rights reserved",
+        )

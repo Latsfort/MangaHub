@@ -38,6 +38,11 @@ def follow(body: Follow):
         raise HTTPException(422, "Source ou qualité incompatible")
     if language(body.edition) not in ("und", body.lang):
         raise HTTPException(422, "La langue doit correspondre à l’édition")
+    if (
+        body.provider == "sketchbooks"
+        and (body.title, body.edition) != connectors.Sketchbooks.series
+    ):
+        raise HTTPException(422, "Collection inconnue")
     with lock, db() as c:
         old = c.execute(
             "select * from follows where title=? and edition=?",
@@ -110,7 +115,11 @@ def state():
         return {
             "follows": rows("select * from follows order by title,edition"),
             "releases": rows(
-                "select releases.*,title,edition from releases join follows on follow=follows.id order by day is null, day, title,name"
+                """select releases.*,f.title,f.edition,c.id as chapter
+                from releases join follows f on follow=f.id
+                left join chapters c on c.title=f.title and c.edition=f.edition
+                  and c.name=releases.name and c.available and c.members is null
+                order by day is null, day, f.title,length(releases.name), releases.name"""
             ),
             "history": rows("select * from history order by id desc limit 100"),
             "options": connectors.options(),
@@ -169,6 +178,18 @@ def check(w, now, selected=None):
             r["ref"]: r["state"]
             for r in c.execute("select * from releases where follow=?", (w["id"],))
         }
+        # A disappeared original may be acquired again. Never remove the existing archive.
+        if w["provider"] != "local":
+            present = {
+                r["name"]
+                for r in connectors.source.list_chapters(w["title"], w["edition"])
+            }
+            for ref, name, _ in items:
+                if name not in present and previous.get(ref) == "Acquis":
+                    previous.pop(ref)
+        pending.intersection_update(
+            ref for ref, _, day in items if not day or day <= today
+        )
         c.execute("delete from releases where follow=?", (w["id"],))
         for ref, name, day in items:
             status = "Prévu" if day and day > today else "Disponible"
@@ -181,10 +202,17 @@ def check(w, now, selected=None):
                 (w["id"], ref, name, day.isoformat() if day else None, status),
             )
     errors = []
+    acquired = 0
     for ref, name, day in items:
         if (day and day > today) or previous.get(ref) == "Acquis":
             continue
         if not w["auto"] and ref not in pending:
+            continue
+        if (
+            w["provider"] != "local"
+            and (acquired >= 1 or pending)
+            and ref not in pending
+        ):
             continue
         try:
             key = adapter.acquire(w, ref)
@@ -208,9 +236,14 @@ def check(w, now, selected=None):
                 (w["id"], ref),
             )
             event(c, label, name + " · original disponible")
+        acquired += 1
     if errors:
         raise errors[0]
-    return f"{len(items)} chapitre(s) vérifié(s)"
+    return (
+        f"{len(items)} extrait(s) référencé(s)"
+        if w["provider"] == "sketchbooks"
+        else f"{len(items)} chapitre(s) vérifié(s)"
+    )
 
 
 def tick(key=None, selected=None, now=None):
@@ -230,7 +263,7 @@ def tick(key=None, selected=None, now=None):
         failures = 0
         try:
             note = check(w, now, selected)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - isolate adapter failures without logging response data
             failures = w["failures"] + 1
             if failures <= 3:
                 delay = (60, 300, 900)[failures - 1]
@@ -239,7 +272,7 @@ def tick(key=None, selected=None, now=None):
                 if isinstance(exc, HTTPException)
                 else "Échec de lecture ou de validation"
             )
-            logger.warning("Suivi %s : %s", w["id"], type(exc).__name__, exc_info=True)
+            logger.warning("Suivi %s : %s", w["id"], type(exc).__name__)
         with db() as c:
             c.execute(
                 "update follows set due=?,note=?,failures=? where id=?",

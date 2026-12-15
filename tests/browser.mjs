@@ -123,6 +123,15 @@ try {
   await click("Suivi");
   await page.getByText(/Éditions suivies · 1/).waitFor();
   await page.screenshot({ path: "docs/suivi.png", fullPage: true });
+  if (
+    !(await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ))
+  )
+    throw Error("Suivi trop large");
+  await page.getByText("Lire", { exact: true }).first().click();
+  await page.getByAltText("Page 1").waitFor();
+  await click("← Fermer");
   await page.setViewportSize({ width: 1280, height: 840 });
   await click("Sources");
   await click("Tester Dossier inbox");

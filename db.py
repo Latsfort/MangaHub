@@ -59,3 +59,13 @@ def migrate():
             PRAGMA user_version=3;
             COMMIT;
             """)
+        if c.execute("pragma user_version").fetchone()[0] == 3:
+            c.executescript("""
+            BEGIN IMMEDIATE;
+            ALTER TABLE jobs ADD COLUMN retry_at INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE jobs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+            CREATE INDEX job_queue ON jobs(status,retry_at);
+            CREATE INDEX by_edition ON chapters(title,edition,name);
+            PRAGMA user_version=4;
+            COMMIT;
+            """)

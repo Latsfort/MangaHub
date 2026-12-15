@@ -12,6 +12,7 @@ type Watch = Series & {
   failures: number;
 };
 type Issue = Series & {
+  chapter?: string;
   follow: number;
   ref: string;
   name: string;
@@ -39,6 +40,7 @@ const status: Record<string, string> = {
   queued: "En file",
 };
 const names: Record<string, string> = {
+  sketchbooks: "The Met · Hokusai",
   feed: "Flux autorisé",
   local: "Dossier inbox",
   kitsu: "Kitsu",
@@ -87,6 +89,10 @@ function Form({
         <select value={src} onChange={(e) => set(e.target.value)}>
           <option value="local">Dossier inbox</option>
           <option value="feed">Flux autorisé</option>
+          {series.title === "Hokusai manga" &&
+            series.edition === "JA - The Met CC0" && (
+              <option value="sketchbooks">The Met · Hokusai</option>
+            )}
         </select>
       </label>
       <label>
@@ -97,7 +103,7 @@ function Form({
           defaultValue={src === watch?.provider ? watch.quality : "original"}
         >
           <option value="original">Originale</option>
-          {src === "feed" && <option value="compact">Compacte · Met</option>}
+          {src !== "local" && <option value="compact">Compacte · Met</option>}
         </select>
       </label>
       <label>
@@ -112,7 +118,7 @@ function Form({
       </label>
       <label>
         <input type="checkbox" name="auto" defaultChecked={!!watch?.auto} />
-        {src === "feed"
+        {src !== "local"
           ? " Télécharger et créer les CBZ automatiquement"
           : " Créer automatiquement les CBZ"}
       </label>
@@ -124,6 +130,7 @@ function Form({
 }
 
 export default function Tracking({
+  openBook,
   view,
   title = "",
   edition = "",
@@ -133,6 +140,7 @@ export default function Tracking({
   title?: string;
   edition?: string;
   refresh: () => void;
+  openBook?: (key: string) => void;
 }) {
   const [data, set] = useState<State>(),
     [error, fail] = useState(""),
@@ -291,6 +299,27 @@ export default function Tracking({
               une édition du flux autorisé.
             </p>
             <button onClick={() => run("feed")}>Explorer le flux</button>
+            <p>
+              {data.current.feed === "local"
+                ? "Le flux local lit /config/sorties.json. Sans fichier, vous pouvez suivre la collection du Met ci-dessous."
+                : "Flux sélectionné · " + data.current.feed}
+            </p>
+            <details className="discover">
+              <summary>Hokusai manga · The Met · CC0</summary>
+              <p>
+                Planches japonaises, recueils partiels. Le premier inventaire
+                peut prendre une minute. En automatique, un recueil disponible
+                est récupéré par vérification.
+              </p>
+              {form(
+                {
+                  title: "Hokusai manga",
+                  edition: "JA - The Met CC0",
+                  lang: "ja",
+                },
+                "sketchbooks",
+              )}
+            </details>
             {feed && (
               <>
                 <input
@@ -328,6 +357,20 @@ export default function Tracking({
                 {w.note} {w.failures > 0 && " · Échecs : " + w.failures}
               </p>
               <p>Prochaine vérification · {clock(w.due)}</p>
+              {w.auto && w.provider !== "local" && (
+                <p>Un import automatique par vérification.</p>
+              )}
+              {w.provider !== "local" && (
+                <p>
+                  À récupérer ·{" "}
+                  {
+                    data.releases.filter(
+                      (r) =>
+                        r.follow === w.id && !r.chapter && r.state !== "Prévu",
+                    ).length
+                  }
+                </p>
+              )}
               <div className="filters">
                 <button onClick={() => run("check/" + w.id)}>
                   Vérifier maintenant
@@ -354,6 +397,9 @@ export default function Tracking({
                 .map((r) => (
                   <div className="row" key={r.ref}>
                     {r.name} · {r.state}
+                    {r.chapter && openBook && (
+                      <button onClick={() => openBook(r.chapter!)}>Lire</button>
+                    )}
                     {r.state === "Disponible" && (
                       <button
                         onClick={() =>

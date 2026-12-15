@@ -489,7 +489,23 @@ export default function App() {
                 </button>
               </>
             )}
-            {page === 6 && <Tracking view="follow" refresh={() => update()} />}
+            {page === 6 && (
+              <Tracking
+                view="follow"
+                refresh={() => update()}
+                openBook={async (key) => {
+                  try {
+                    const fresh: Data = await request("catalog");
+                    set(fresh);
+                    const chapter = fresh.chapters.find((c) => c.id === key);
+                    if (!chapter) throw Error("Fichier indisponible");
+                    read(chapter);
+                  } catch (e) {
+                    fail((e as Error).message);
+                  }
+                }}
+              />
+            )}
             {page === 3 && <Tracking view="history" refresh={() => update()} />}
             {page === 4 && <Tracking view="sources" refresh={() => update()} />}
             {page === 3 &&

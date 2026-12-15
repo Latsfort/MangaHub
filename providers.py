@@ -108,15 +108,19 @@ class Local:
                 key=lambda r: natural(r["name"]),
             )
 
-    def scan(self):
+    def scan(self, scope=None):
         if not safe(self.root):
             raise ValueError("Dossier inbox refusé")
         self.root.mkdir(exist_ok=True)
         rows = []
         for title in children(self.root):
+            if scope and title.name != scope[0]:
+                continue
             if not title.is_dir():
                 continue
             for edition in children(title):
+                if scope and edition.name != scope[1]:
+                    continue
                 if not edition.is_dir():
                     continue
                 for p in children(edition):
@@ -134,9 +138,24 @@ class Local:
                         if len(rows) > 20000:
                             raise ValueError("Limite de 20 000 chapitres dépassée")
         with db() as c:
-            c.execute("update chapters set available=0 where members is null")
+            if scope:
+                c.execute(
+                    "update chapters set available=0 where members is null and title=? and edition=?",
+                    scope,
+                )
+                if (
+                    len(rows)
+                    + c.execute(
+                        "select count(*) from chapters where members is null and available"
+                    ).fetchone()[0]
+                    > 20000
+                ):
+                    raise ValueError("Limite de catalogue")
+            else:
+                c.execute("update chapters set available=0 where members is null")
             for job in c.execute(
-                "select id,output from jobs where status='done'"
+                "select jobs.id,output from jobs join chapters on chapters.id=jobs.chapter where status='done' and (? is null or (title=? and edition=?))",
+                (scope[0], *scope) if scope else (None, None, None),
             ).fetchall():
                 output = library / job["output"]
                 if not safe(output) or not output.is_file():

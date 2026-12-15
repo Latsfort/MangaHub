@@ -1,3 +1,4 @@
+import errno
 import os
 
 from archive import create
@@ -24,7 +25,7 @@ def enqueue(ids):
                 raise ValueError
             c.execute(
                 """insert into jobs(chapter) values(?) on conflict(chapter) do update set
-   status='queued',progress=0,error=null where status in ('cancelled','failed')""",
+   status='queued',progress=0,error=null,retry_at=0,attempts=0 where status in ('cancelled','failed')""",
                 (key,),
             )
 
@@ -42,12 +43,14 @@ def step():
     with db() as c:
         c.execute("BEGIN IMMEDIATE")
         job = c.execute(
-            "select jobs.id,chapter,path,title,edition,name,volume,members from jobs join chapters on chapters.id=chapter where status='queued' order by jobs.id limit 1"
+            "select jobs.id,chapter,path,title,edition,name,volume,members,attempts from jobs join chapters on chapters.id=chapter where status='queued' and retry_at<=unixepoch() order by jobs.id limit 1"
         ).fetchone()
         if not job:
             return False
         key = job["id"]
-        c.execute("update jobs set status='running' where id=?", (key,))
+        c.execute(
+            "update jobs set status='running',error=null,retry_at=0 where id=?", (key,)
+        )
 
     def progress(value):
         with db() as c:
@@ -99,6 +102,22 @@ def step():
             else "Archive ou image invalide, vide ou hors limites"
         )
         with db() as c:
+            if (
+                isinstance(e, OSError)
+                and e.errno
+                in {errno.EBUSY, errno.EAGAIN, errno.ETIMEDOUT, errno.ENOSPC, errno.EIO}
+                and job["attempts"] < 3
+            ):
+                delay = (60, 300, 900)[job["attempts"]]
+                if c.execute(
+                    "update jobs set status='queued',retry_at=unixepoch()+?,attempts=attempts+1,error=? where id=? and status='running'",
+                    (
+                        delay,
+                        f"Erreur temporaire, nouvelle tentative dans {delay // 60} min",
+                        key,
+                    ),
+                ).rowcount:
+                    return True
             c.execute(
                 """update jobs set status=case when status='cancelling' then 'cancelled' else 'failed' end,
    error=case when status='cancelling' then null else ? end where id=? and status!='done'""",

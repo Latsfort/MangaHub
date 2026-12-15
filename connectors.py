@@ -1,6 +1,7 @@
 """Adapters return dated releases, without implying permission to download."""
 
 import hashlib
+import json
 import os
 import re
 from datetime import date
@@ -26,6 +27,9 @@ def approved_feeds():
         parsed = urlsplit(url)
         if (
             parsed.scheme != "https"
+            or any(
+                part in {"sushiscan", "anime-sama"} for part in parsed.netloc.split(".")
+            )
             or not re.fullmatch(r"[a-z0-9.-]+", parsed.netloc)
             or parsed.query
             or parsed.fragment
@@ -89,7 +93,7 @@ class Inbox:
     qualities = ("original",)
 
     def list(self, watch):
-        source.scan()
+        source.scan((watch["title"], watch["edition"]))
         return [
             (c["id"], c["name"], None)
             for c in source.list_chapters(watch["title"], watch["edition"])
@@ -140,7 +144,7 @@ class Publisher:
     def acquire(self, watch, ref):
         item = self.items[ref]
         folder = source.root / item.title / item.edition
-        target = folder / f"Chapitre {ref}.cbz"
+        target = folder / self.filename(ref)
         for parent in (source.root, folder.parent, folder):
             if not safe(parent):
                 raise ValueError
@@ -181,13 +185,61 @@ class Publisher:
                         temp.unlink(missing_ok=True)
         if not target.is_file():
             raise ValueError
-        source.scan()
+        if item.file:
+            with target.open("rb") as stream:
+                if (
+                    target.stat().st_size > 32 * 1024**2
+                    or hashlib.file_digest(stream, "sha256").hexdigest() != item.sha256
+                ):
+                    raise HTTPException(409, "Un autre fichier occupe cet emplacement")
+        source.scan((watch["title"], watch["edition"]))
         return hashlib.sha256(
             target.relative_to(source.root).as_posix().encode()
         ).hexdigest()
 
+    def filename(self, ref):
+        return f"Chapitre {ref}.cbz"
 
-CONNECTORS = {"local": Inbox, "feed": Publisher}
+
+class Sketchbooks(Publisher):
+    """Museum entries are selections of plates, never complete volumes."""
+
+    series = ("Hokusai manga", "JA - The Met CC0")
+
+    def list(self, watch):
+        if (watch["title"], watch["edition"]) != self.series:
+            raise HTTPException(422, "Collection inconnue")
+        query = remote.MET + "v1.1/search?hasImages=true&q=Hokusai%20manga&limit=25"
+        ids = json.loads(remote.fetch(query)).get("objectIDs") or []
+        for num in ids[:25]:
+            obj = remote.lookup(remote.MET + "v1/objects/" + str(int(num)))
+            match = re.search(
+                r"Hokusai Sketchbooks, (first volume|volume [0-9]+)\b",
+                obj["title"],
+                re.IGNORECASE,
+            )
+            if not (
+                match
+                and obj.get("artistDisplayName") == "Katsushika Hokusai"
+                and obj.get("isPublicDomain") is True
+                and obj.get("primaryImage")
+            ):
+                continue
+            volume = (
+                1 if match[1].lower() == "first volume" else int(match[1].split()[-1])
+            )
+            self.items[str(num)] = Issue(
+                title=self.series[0], edition=self.series[1], number=volume, met=num
+            )
+        if not self.items:
+            raise HTTPException(404, "Aucune planche publique identifiée")
+        return [(ref, self.filename(ref), None) for ref in self.items]
+
+    def filename(self, ref):
+        return f"Extraits du recueil {self.items[ref].number:02} - Met {ref}.cbz"
+
+
+CONNECTORS = {"local": Inbox, "feed": Publisher, "sketchbooks": Sketchbooks}
 
 
 def options():

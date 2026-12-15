@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Disposable CI runner only. Never use host defaults.
 set -euo pipefail
+test "${GITHUB_ACTIONS:-}" = true || { echo "CI only"; exit 1; }
 tmp=$(mktemp -d)
 export CONFIG_DIR="$tmp/config" LIBRARY_DIR="$tmp/library" TLS_DIR="$tmp/tls"
 export LAN_IP=127.0.0.1 LAN_PORT=18443 PUID=$(id -u) PGID=$(id -g)
@@ -38,4 +39,4 @@ export CONFIG_DIR="$tmp/restore/config" LIBRARY_DIR="$tmp/restore/library"
 docker compose up --wait
 api "$url/automation" | grep -q 'Atlas'
 api "$url/catalog" | grep -q '"status":"done"'
-docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}'
+docker stats --no-stream --format '{{.Name}} {{.MemUsage}} {{.CPUPerc}}' $(docker compose ps -q)

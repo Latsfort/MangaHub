@@ -27,12 +27,16 @@ def number(name):
 
 def comic(job, count):
     with db() as c:
+        pref = c.execute(
+            "select lang from follows where title=? and edition=?",
+            (job["title"], job["edition"]),
+        ).fetchone()
         row = c.execute(
             "select record from metadata where title=?", (job["title"],)
         ).fetchone()
     meta = json.loads(row[0]) if row else {}
     root = ET.Element("ComicInfo")
-    lang = language(job["edition"])
+    lang = pref[0] if pref else language(job["edition"])
     for k, v in {
         "Title": job["name"],
         "Series": job["title"],
