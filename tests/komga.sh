@@ -36,7 +36,7 @@ for _ in range(120):
     except httpx.HTTPError:pass
     time.sleep(1)
 else:raise RuntimeError('Komga startup failed')
-c.post('/api/v1/claim',json={'email':user,'password':password}).raise_for_status()
+c.post('/api/v1/claim',headers={'X-Komga-Email':user,'X-Komga-Password':password}).raise_for_status()
 c.post('/api/v1/libraries',auth=(user,password),json={'name':'Manga','root':'/data'}).raise_for_status()
 for _ in range(90):
     entries=komga.books(0)['books']
