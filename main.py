@@ -5,7 +5,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 
+import automation
 import books
+import exports
 import remote
 import worker
 from db import db, migrate
@@ -19,19 +21,24 @@ async def lifespan(app):
     if not source.root.exists():
         source.root.mkdir()
     worker.recover()
+    exports.refresh()
     stop = Event()
     thread = Thread(target=worker.run, args=(stop,), daemon=True)
     thread.start()
+    scheduler = Thread(target=automation.run, args=(stop,), daemon=True)
+    scheduler.start()
     try:
         yield
     finally:
         stop.set()
+        scheduler.join(timeout=15)
         thread.join()
 
 
 app = FastAPI(lifespan=lifespan)
 app.include_router(remote.router)
 app.include_router(books.router)
+app.include_router(automation.router)
 
 
 @app.get("/api/health")

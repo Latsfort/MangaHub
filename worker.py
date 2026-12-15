@@ -67,6 +67,8 @@ def step():
                 raise Cancelled
             # No overwrite. Recover an identical file if interrupted after link and before commit.
             try:
+                if os.name != "nt" and os.getenv("EXPORT_READERS") == "1":
+                    temp.chmod(0o640)
                 if os.name == "nt":
                     os.rename(temp, target)  # Windows refuses existing targets
                 else:
@@ -102,10 +104,14 @@ def step():
    error=case when status='cancelling' then null else ? end where id=? and status!='done'""",
                 (message, key),
             )
+    else:
+        from exports import refresh
+
+        refresh(job["chapter"])
     return True
 
 
 def run(stop):
     while not stop.is_set():
         if not step():
-            stop.wait(0.4)
+            stop.wait(0.8)

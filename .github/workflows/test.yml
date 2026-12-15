@@ -38,3 +38,5 @@ jobs:
           curl --cacert root.crt -fsS -u "manga:$password" "$url"
       - if: always()
         run: docker compose logs mangahub && docker compose down --remove-orphans
+      - name: Validate isolated Portainer stack and persistent automatic imports
+        run: bash tests/homelab.sh

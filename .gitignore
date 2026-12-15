@@ -2,6 +2,7 @@
 node_modules/
 dist/
 .env
+homelab.env
 config/
 library/
 __pycache__/
