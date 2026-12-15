@@ -1,0 +1,47 @@
+services:
+  mangahub:
+    image: mangahub:${VERSION:-phase3}
+    pull_policy: never
+    user: "${PUID:?PUID requis}:${PGID:?PGID requis}"
+    restart: unless-stopped
+    stop_grace_period: 45s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m
+    cpus: 1.0
+    pids_limit: 96
+    tmpfs:
+      - /tmp:size=32m,noexec,nosuid
+    environment:
+      EXPORT_READERS: "1"
+      KITSU_HOST: ${KITSU_HOST:-kitsu.io}
+      AUTHORIZED_FEEDS: ${AUTHORIZED_FEEDS:-}
+      PYTHONDONTWRITEBYTECODE: "1"
+    volumes:
+      - type: bind
+        source: ${CONFIG_DIR:-/srv/homelab/appdata/mangahub}
+        target: /config
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${LIBRARY_DIR:-/srv/homelab/data/media/scan}
+        target: /library
+        bind:
+          create_host_path: false
+  gateway:
+    image: mangahub-gateway:${VERSION:-phase3}
+    pull_policy: never
+    restart: unless-stopped
+    depends_on:
+      mangahub:
+        condition: service_healthy
+    ports:
+      - "${LAN_IP:?IPv4 locale requise}:${LAN_PORT:-8443}:443"
+    environment:
+      LAN_IP: ${LAN_IP}
+      HASH: ${LAN_HASH:?Empreinte bcrypt requise}
+    volumes:
+      - ${TLS_DIR:-/srv/homelab/appdata/mangahub-tls}:/data
+    mem_limit: 128m
+    cpus: 0.5

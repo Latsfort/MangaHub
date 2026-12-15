@@ -1,0 +1,16 @@
+services:
+  mangahub:
+    build: .
+    environment:
+      KITSU_HOST: ${KITSU_HOST:-kitsu.io}
+      AUTHORIZED_FEEDS: ${AUTHORIZED_FEEDS:-}
+      EXPORT_READERS: ${EXPORT_READERS:-0}
+    ports:
+      - "127.0.0.1:${PORT:-8787}:8787"
+    volumes:
+      - "${CONFIG_DIR:-config}:/config"
+      - "${LIBRARY_DIR:-library}:/library"
+    restart: unless-stopped
+volumes:
+  config:
+  library:
