@@ -2,13 +2,19 @@
 
 Gestionnaire de mangas auto-hébergé pour Docker : recherche dans des sources autorisées, import local, éditions, chapitres, tomes, couvertures, CBZ et intégration Kavita/Komga.
 
-Phase 2 en revue. MangaHub recherche les notices, organise les éditions et les tomes, crée des CBZ avec ComicInfo.xml et mémorise la lecture. Le fonctionnement local reste possible sans compte ni catalogue externe. Par défaut, seul l’ordinateur hôte accède au service. Consulter le [guide de phase 2](docs/PHASE2.md) avant toute activation du profil réseau.
+Phase 3 en revue. MangaHub suit chaque édition, détecte les nouveautés, prépare des CBZ avec ComicInfo.xml et mémorise la lecture. La bibliothèque fonctionne sans compte ni catalogue externe. Par défaut, seul l’ordinateur hôte accède au service.
+
+- [Suivre une édition, choisir une source et consulter les restrictions](docs/SOURCES.md)
+- [Installer sur Ubuntu avec Docker Compose ou Portainer, sauvegarder et restaurer](docs/HOMELAB.md)
+- [Organiser les tomes, associer les métadonnées et lire](docs/PHASE2.md)
+
+Pour essayer sans configuration distante, importer un dossier puis ouvrir la fiche et déplier **Suivre les sorties**. Pour un essai en ligne, choisir **Suivi → Hokusai manga · The Met · CC0**. Cette source fournit des extraits de recueils. Aucun accès automatique à Anime-Sama ou SushiScan.
 
 ## Windows
 
 Installer uv et Node.js 24 avec npm puis double-cliquer sur **Lancer MangaHub.bat**. Le lanceur prépare les dépendances, construit l’interface et ouvre le navigateur après le contrôle de santé. Si npm est absent, il utilise le build dist existant. Arrêter avec Ctrl+C dans sa fenêtre. Les variables d’environnement PORT, CONFIG et LIBRARY sont prises en compte. Le fichier .env est destiné à Compose. Après un changement du verrou npm, exécuter `npm ci`.
 
-Avant de passer depuis la première version, arrêter l’application et sauvegarder les volumes config et library ensemble. Réutiliser les mêmes chemins. La migration SQLite v2 s’exécute au démarrage.
+Avant une mise à jour, arrêter l’application et sauvegarder les volumes config et library ensemble. Réutiliser les mêmes chemins. Les migrations SQLite jusqu’à la version 4 s’exécutent au démarrage.
 
 ## Installation Docker Compose
 

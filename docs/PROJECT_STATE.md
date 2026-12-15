@@ -1,4 +1,26 @@
 # État du projet
+
+## Phase 3 en revue le 15 décembre 2026
+
+Branche feat/phase-3 issue de feat/phase-2 au commit 93edd37. Les PR précédentes ne sont pas fusionnées. [Guide du suivi et des sources](SOURCES.md) · [Installation et restauration](HOMELAB.md).
+
+| Vérification | Résultat observé |
+|---|---|
+| Windows | 23 tests pytest, 2 tests Vitest, Ruff, TypeScript et Vite réussis. Avertissements hérités de Starlette et lucide-react |
+| Données | Migrations depuis v1 et v2, conservation d’une sortie et d’une progression, contrôles répétés, délais après redémarrage, isolation des éditions et limites de droits |
+| Chromium | Import, génération par chapitre et tome, trois modes, reprise après rechargement, suivi, vérification, lecture depuis le suivi, arrêt et sonde locale. Ordinateur et largeur mobile 390 px |
+| The Met en direct | 13 notices compatibles trouvées. Récupération automatique de l’objet 57679, CBZ compact de 5 pages vérifié. Essai distinct via manifeste local et vérification de déduplication |
+| Flux éditeur | Tests isolés avec octets générés, empreinte erronée puis valide. Aucun catalogue tiers de ce format validé en production |
+| Docker Ubuntu | [Pipeline sur runner isolé](https://github.com/Latsfort/MangaHub/actions/runs/49490955978) avec démarrage réel, TLS, authentification, UID et GID, import automatique, validation ZIP et mode 0640, sauvegarde de config et library, restauration dans de nouveaux chemins puis redémarrage |
+| Consommation | Échantillon au repos après restauration de la petite collection de test, 42,32 Mio et 0,22 % CPU pour MangaHub, 12,48 Mio et 0 % pour Caddy. Pas un test de charge |
+
+### Reproduire et vérifier
+
+Depuis la racine, exécuter les commandes de test indiquées plus bas après installation et build. Le scénario navigateur actualise [la capture mobile](suivi.png). Le script tests/homelab.sh est réservé au runner GitHub Actions et impose des chemins temporaires. Pour le parcours utilisateur, importer deux éditions, en suivre une seule, ajouter un chapitre dans chaque dossier puis vérifier que seule l’édition suivie crée une tâche. Tester également une date future de manifeste, la persistance du suivi et l’arrêt sans suppression des originaux.
+
+### Limites actuelles
+
+Pas de connexion au homelab, ni de test physique du LAN, ni de manipulation de l’interface Portainer, Kavita ou Komga. Les exports CBZ sont vérifiés sur disque. Un seul planificateur, une progression partagée et aucune reprise au milieu d’un fichier. Les repères de numérotation restent indicatifs. Les requêtes d’inventaire du Met sont bornées et les reproductions sont partielles. Les autres œuvres exigent des fichiers locaux ou un flux autorisé. Aucune activation d’Anime-Sama ou de SushiScan.
 ## Phase 2 en revue le 14 décembre 2026
 
 Branche feat/phase-2 issue de feat/phase-1 au commit 65d4676. PR #2 conservée. [Guide des nouveautés, captures et procédure manuelle](PHASE2.md).
@@ -16,7 +38,7 @@ Branche feat/phase-2 issue de feat/phase-1 au commit 65d4676. PR #2 conservée. 
 
 ### Reproduction
 
-Après installation selon le README, exécuter les commandes de test ci-dessous. Le script navigateur écrit docs/phase2.png. Pour ajouter le test facultatif avec réseau et créer docs/lecture.png, définir LIVE_MET=1 avant de lancer le script. Les médias de test restent dans un dossier temporaire. Aucun déploiement sur le homelab.
+Après installation selon le README, exécuter les commandes de test ci-dessous. Pour ajouter le test facultatif avec réseau et créer docs/lecture.png, définir LIVE_MET=1 avant de lancer le script. Les médias de test restent dans un dossier temporaire. Aucun déploiement sur le homelab.
 
 ### Limites actuelles
 

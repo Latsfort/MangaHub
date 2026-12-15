@@ -1,5 +1,12 @@
 # Décisions provisoires
 
+## Phase 3
+
+- Acquis désigne l’original, indépendamment du succès de la génération. Une recherche périodique vérifie seulement l’édition choisie. Aucun téléchargement automatique sans activation.
+- Le choix dans l’interface se limite à des adresses approuvées. Le flux JSON peut être étendu par l’administrateur. Une déclaration CC0 ne remplace pas sa vérification des droits. Voir [étude des sources](SOURCES.md).
+- Pas de traduction ni de reconstitution de volumes à partir des planches de musée. Les dates ne sont pas déduites des noms de fichiers.
+- Les fichiers exportés par liens physiques économisent l’espace, ce qui impose un montage en lecture seule chez les consommateurs. Les images Docker de l’application et de la passerelle sont construites localement pour la pile Portainer.
+
 ## Phase 2
 
 - La politique réseau de phase 1 évolue uniquement pour les catalogues nommés dans [le guide](PHASE2.md). Une notice ne vaut jamais permission de télécharger des pages.
