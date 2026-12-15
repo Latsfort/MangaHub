@@ -3,6 +3,16 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  komga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.14"
+      - run: uv sync --frozen
+      - run: bash tests/komga.sh
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 15

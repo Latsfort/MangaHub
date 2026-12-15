@@ -361,7 +361,7 @@ def test_v2_upgrade(tmp_path, monkeypatch):
     db.migrate()
     with db.db() as c:
         assert c.execute("select page from reading").fetchone()[0] == 8
-        assert c.execute("pragma user_version").fetchone()[0] == 4
+        assert c.execute("pragma user_version").fetchone()[0] == 5
 
 
 def test_retry_delayed(isolated, monkeypatch):

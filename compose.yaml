@@ -2,6 +2,8 @@ services:
   mangahub:
     build: .
     environment:
+      KOMGA_URL: ${KOMGA_URL:-}
+      KOMGA_USER: ${KOMGA_USER:-}
       KITSU_HOST: ${KITSU_HOST:-kitsu.io}
       AUTHORIZED_FEEDS: ${AUTHORIZED_FEEDS:-}
       EXPORT_READERS: ${EXPORT_READERS:-0}

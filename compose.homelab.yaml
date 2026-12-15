@@ -14,6 +14,8 @@ services:
     tmpfs:
       - /tmp:size=32m,noexec,nosuid
     environment:
+      KOMGA_URL: ${KOMGA_URL:-}
+      KOMGA_USER: ${KOMGA_USER:-}
       EXPORT_READERS: "1"
       KITSU_HOST: ${KITSU_HOST:-kitsu.io}
       AUTHORIZED_FEEDS: ${AUTHORIZED_FEEDS:-}
