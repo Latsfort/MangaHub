@@ -6,6 +6,7 @@ import {
   Activity,
   Database,
   Settings,
+  CalendarDays,
   BookOpen,
   RefreshCw,
 } from "lucide-react";
@@ -16,8 +17,18 @@ const pages = [
   "Activité",
   "Sources",
   "Paramètres",
+  "Suivi",
 ];
-const icons = [House, Compass, Library, Activity, Database, Settings];
+const icons = [
+  House,
+  Compass,
+  Library,
+  Activity,
+  Database,
+  Settings,
+  CalendarDays,
+];
+import Tracking from "./Tracking";
 import { request } from "./api";
 import Reader from "./Reader";
 import { Detail, Discover, Sources, type RecordData } from "./Discover";
@@ -353,6 +364,13 @@ export default function App() {
                     )}
                   </select>
                 </label>
+                <Tracking
+                  key={edition}
+                  view="serie"
+                  title={title}
+                  edition={edition}
+                  refresh={() => update()}
+                />
                 {list.length > 0 && (
                   <div className="row">
                     {["De", "À"].map((label, i) => (
@@ -471,6 +489,9 @@ export default function App() {
                 </button>
               </>
             )}
+            {page === 6 && <Tracking view="follow" refresh={() => update()} />}
+            {page === 3 && <Tracking view="history" refresh={() => update()} />}
+            {page === 4 && <Tracking view="sources" refresh={() => update()} />}
             {page === 3 &&
               (!jobs.length ? (
                 <p>Aucune tâche pour le moment.</p>
@@ -488,6 +509,7 @@ export default function App() {
                       value={c.progress}
                       max={100}
                     />
+                    {c.output && <button onClick={() => read(c)}>Lire</button>}
                     {c.output && <code>{c.output}</code>}
                     {["queued", "running"].includes(c.status!) && (
                       <button

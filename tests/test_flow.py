@@ -1,3 +1,4 @@
+import json
 from io import BytesIO
 from time import sleep
 from zipfile import ZipFile
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import archive
+import automation as auto
 import db
 import providers
 import worker
@@ -224,3 +226,139 @@ def test_permissions_and_cache(monkeypatch):
         remote.collect(123)
     assert exc.value.status_code == 403
     assert len(calls) == 2
+
+
+def watch(provider="local", enabled=True):
+    return auto.follow(
+        auto.Follow(
+            title="Atlas",
+            edition="FR - A",
+            lang="fr",
+            provider=provider,
+            quality="original",
+            auto=enabled,
+            minutes=15,
+        )
+    )["follows"][0]["id"]
+
+
+def test_watch_restart(isolated):
+    key = watch()
+    for folder in (isolated / "1", isolated.parent / "EN" / "2"):
+        folder.mkdir(parents=True)
+        (folder / "1.png").write_bytes(png("blue"))
+    assert auto.tick(now=100)
+    assert worker.step()
+    assert not worker.step()
+    db.migrate()
+    worker.recover()
+    (isolated / "3").mkdir()
+    (isolated / "3" / "1.png").write_bytes(png("red"))
+    assert not auto.tick(now=999)
+    assert auto.tick(now=1000)
+    assert len(auto.state()["releases"]) == 2
+    assert worker.step() and not worker.step()
+    auto.remove(key)
+    assert not auto.tick(now=5000)
+    assert any(h["detail"] == "done" for h in auto.state()["history"])
+
+
+def test_feed_retry_calendar(isolated, monkeypatch):
+    key = watch("feed", False)
+    auto.tick(now=100)
+    assert auto.state()["follows"][0]["due"] == 160
+    item = {"title": "Atlas", "edition": "FR - A", "met": 57679}
+    (db.config / "sorties.json").write_text(
+        json.dumps(
+            {
+                "chapters": [
+                    dict(**item, number=1),
+                    dict(**item, number=2, day="2099-01-01"),
+                ]
+            }
+        )
+    )
+    auto.tick(now=160)
+    assert {r["state"] for r in auto.state()["releases"]} == {"Prévu", "Disponible"}
+    calls = []
+
+    def download(number, path, quality):
+        calls.append(number)
+        if len(calls) == 1:
+            raise OSError
+        with ZipFile(path, "w") as z:
+            z.writestr("a.png", png("red"))
+
+    monkeypatch.setattr(auto.remote, "import_object", download)
+    auto.tick(key, "1", now=200)
+    db.migrate()
+    assert not auto.tick(now=259)
+    assert auto.tick(now=260)
+    assert worker.step()
+    auto.tick(key, now=261)
+    assert calls == [57679, 57679] and not worker.step()
+
+
+def test_endpoint_safety(monkeypatch):
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException):
+        auto.change(auto.Endpoint(provider="feed", url="https://127.0.0.1/test"))
+    monkeypatch.setenv("AUTHORIZED_FEEDS", "https://publisher.example/list.json")
+    watch("feed")
+    auto.change(
+        auto.Endpoint(provider="feed", url="https://publisher.example/list.json")
+    )
+    assert not auto.state()["follows"][0]["auto"]
+    for name in ("..", "A/B", "C:evil"):
+        with pytest.raises(ValueError):
+            auto.connectors.component(name)
+
+
+def test_cc0_feed(isolated, monkeypatch):
+    import hashlib
+
+    buf = BytesIO()
+    with ZipFile(buf, "w") as z:
+        z.writestr("1.png", png("blue"))
+    raw = buf.getvalue()
+    item = {
+        "title": "Atlas",
+        "edition": "FR - A",
+        "number": 2,
+        "file": "2.cbz",
+        "license": "CC0-1.0",
+        "sha256": "0" * 64,
+    }
+    url = "https://publisher.example/feed.json"
+    monkeypatch.setenv("AUTHORIZED_FEEDS", url)
+    auto.change(auto.Endpoint(provider="feed", url=url))
+    monkeypatch.setattr(
+        auto.remote,
+        "fetch",
+        lambda address, *args, **kwargs: (
+            json.dumps({"chapters": [item]}).encode() if address == url else raw
+        ),
+    )
+    key = watch("feed")
+    auto.tick(key)
+    assert not list(isolated.iterdir())
+    item["sha256"] = hashlib.sha256(raw).hexdigest()
+    auto.tick(key)
+    assert worker.step()
+    assert (isolated / "Chapitre 2.cbz").read_bytes() == raw
+
+
+def test_v2_upgrade(tmp_path, monkeypatch):
+    monkeypatch.setattr(db, "config", tmp_path)
+    with db.db() as c:
+        c.executescript("""CREATE TABLE chapters(id TEXT,title TEXT,name TEXT,edition TEXT);
+        CREATE TABLE jobs(status TEXT,error TEXT,chapter TEXT);
+        CREATE TABLE reading(chapter TEXT,page INTEGER);
+        INSERT INTO reading VALUES('existing',8);
+        PRAGMA user_version=2;""")
+    db.migrate()
+    db.migrate()
+    with db.db() as c:
+        assert c.execute("select page from reading").fetchone()[0] == 8
+        assert c.execute("pragma user_version").fetchone()[0] == 3

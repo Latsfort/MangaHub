@@ -39,11 +39,16 @@ if KITSU_HOST not in {"kitsu.io", "kitsu.app"}:
     raise ValueError("Adresse Kitsu inconnue")
 last = {}
 diagnostics = {}
+metrics = {}
 
 
-def fetch(url, limit=4000000):
+def fetch(url, limit=4000000, *, allowed=None):
     u = urlsplit(url)
-    if u.scheme != "https" or u.netloc not in HOSTS or u.fragment:
+    if (
+        u.scheme != "https"
+        or u.netloc not in (HOSTS if allowed is None else allowed)
+        or u.fragment
+    ):
         raise HTTPException(400, "Adresse non autorisée")
     host = u.netloc
     with gate:
@@ -53,6 +58,7 @@ def fetch(url, limit=4000000):
         time.sleep(max(0, wait))
         last[host] = time.monotonic()
     context = ssl.create_default_context()
+    start = time.monotonic()
     conn = HTTPSConnection(host, timeout=12, context=context)
     try:
         ips = [
@@ -97,6 +103,11 @@ def fetch(url, limit=4000000):
         raise
     finally:
         conn.close()
+        metrics[host] = {
+            "stamp": int(time.time()),
+            "ms": round((time.monotonic() - start) * 1000),
+            "status": diagnostics.get(host, "Réponse invalide"),
+        }
 
 
 def cached(key):
@@ -148,7 +159,8 @@ def records(provider, q):
             }
     elif provider == "kitsu":
         result = lookup(
-            f"https://{KITSU_HOST}/api/edge/manga?filter%5Btext%5D="
+            endpoint("kitsu", f"https://{KITSU_HOST}")
+            + "/api/edge/manga?filter%5Btext%5D="
             + term
             + "&page%5Blimit%5D=5&include=genres"
         )
@@ -234,7 +246,15 @@ def discover(provider: str, q: str = Query(min_length=1, max_length=150)):
 
 @router.get("/sources")
 def sources():
-    return diagnostics
+    return diagnostics.copy()
+
+
+def endpoint(provider, default):
+    with db() as c:
+        row = c.execute(
+            "select url from endpoints where provider=?", (provider,)
+        ).fetchone()
+    return row[0] if row else default
 
 
 def record_for(key):
@@ -339,6 +359,10 @@ def link(body: Link):
 
 @router.post("/collect/{number}")
 def collect(number: int):
+    return import_object(number)
+
+
+def import_object(number, destination=None, quality="original"):
     from zipfile import ZipFile
 
     if number < 1:
@@ -355,12 +379,14 @@ def collect(number: int):
     if len(urls) > 30:
         raise HTTPException(413, "Plus de 30 images")
     title = f"The Met · {number}"
-    folder = source.root / title / "UND - The Met CC0"
+    folder = (
+        destination.parent if destination else source.root / title / "UND - The Met CC0"
+    )
     for parent in (source.root, folder.parent, folder):
         if not safe(parent):
             raise HTTPException(400)
         parent.mkdir(exist_ok=True)
-    target = folder / "Planches.cbz"
+    target = destination or folder / "Planches.cbz"
     if target.exists():
         raise HTTPException(409, "Déjà importé")
     temp = None
@@ -376,6 +402,16 @@ def collect(number: int):
                         ext = validate(raw)
                     except MEDIA_ERRORS:
                         raise HTTPException(422, "Planche invalide ou trop grande")
+                    if quality == "compact":
+                        from io import BytesIO
+
+                        from PIL import Image
+
+                        with Image.open(BytesIO(raw)) as im:
+                            im.thumbnail((1400, 2000))
+                            buf = BytesIO()
+                            im.convert("RGB").save(buf, "JPEG", quality=85)
+                            raw, ext = buf.getvalue(), "jpg"
                     out.writestr(f"{i:04}.{ext}", raw)
         if os.name == "nt":
             os.rename(temp, target)
@@ -384,6 +420,8 @@ def collect(number: int):
     finally:
         if temp:
             temp.unlink(missing_ok=True)
+    if destination:
+        return
     source.scan()
     key = "met-" + str(number)
     if not cached("record:" + key):

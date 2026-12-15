@@ -1,6 +1,26 @@
 * {
   box-sizing: border-box;
 }
+.tracking {
+  padding: 0;
+  margin: 0;
+  border: none;
+  min-width: 0;
+}
+.tracking form,
+.tracking input[type="text"] {
+  margin-top: 16px;
+}
+.tracking label {
+  max-width: 100%;
+}
+.tracking time {
+  font-weight: 700;
+  color: #c1afff;
+}
+aside {
+  overflow: auto;
+}
 .filters,
 .reader footer {
   display: flex;

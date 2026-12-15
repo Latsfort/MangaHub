@@ -40,7 +40,6 @@ try {
   await click("Les îles de verre");
   await page.getByRole("combobox", { name: "À" }).selectOption("2");
   await click("Sélectionner");
-  await page.screenshot({ path: "docs/phase2.png", fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await click("Créer les CBZ (3)");
   await page
@@ -110,6 +109,27 @@ try {
     );
     await page.screenshot({ path: "docs/lecture.png" });
   }
+  await click("← Fermer");
+  await click("Bibliothèque");
+  await click("Les îles de verre");
+  await click("Suivre les sorties");
+  await click("Créer automatiquement les CBZ");
+  await click("Suivre cette édition");
+  await page.getByText(/Édition suivie/).waitFor();
+  await click("Suivi");
+  await click("Vérifier maintenant");
+  await page.getByText(/5 chapitre\(s\) vérifié/).waitFor();
+  await page.reload();
+  await click("Suivi");
+  await page.getByText(/Éditions suivies · 1/).waitFor();
+  await page.screenshot({ path: "docs/suivi.png", fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 840 });
+  await click("Sources");
+  await click("Tester Dossier inbox");
+  await page.getByText("local · Catalogue disponible").waitFor();
+  await click("Suivi");
+  await click("Arrêter le suivi");
+  await page.getByText(/Éditions suivies · 0/).waitFor();
   if (
     !(await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

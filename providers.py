@@ -101,7 +101,7 @@ class Local:
                 [
                     dict(r)
                     for r in c.execute(
-                        "select id,name from chapters where title=? and edition=? and available",
+                        "select id,name from chapters where title=? and edition=? and available and members is null",
                         (title, edition),
                     )
                 ],

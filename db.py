@@ -42,3 +42,20 @@ def migrate():
             PRAGMA user_version=2;
             COMMIT;
             """)
+        if c.execute("pragma user_version").fetchone()[0] == 2:
+            c.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE follows(id INTEGER PRIMARY KEY, title TEXT NOT NULL, edition TEXT NOT NULL, lang TEXT NOT NULL, provider TEXT NOT NULL, quality TEXT NOT NULL, auto INTEGER NOT NULL, minutes INTEGER NOT NULL, due INTEGER DEFAULT 0, failures INTEGER DEFAULT 0, note TEXT DEFAULT '', UNIQUE(title,edition));
+            CREATE TABLE releases(follow INTEGER, ref TEXT, name TEXT, day TEXT, state TEXT, PRIMARY KEY(follow,ref));
+            CREATE TABLE history(id INTEGER PRIMARY KEY, stamp INTEGER DEFAULT (unixepoch()), label TEXT NOT NULL, detail TEXT NOT NULL);
+            CREATE TABLE endpoints(provider TEXT PRIMARY KEY, url TEXT NOT NULL);
+            CREATE TABLE pending(follow INTEGER,ref TEXT, PRIMARY KEY(follow,ref));
+            CREATE TRIGGER job_event AFTER UPDATE OF status ON jobs WHEN OLD.status!=NEW.status BEGIN
+              INSERT INTO history(label,detail) SELECT title||' · '||edition||' · '||name,NEW.status||coalesce(' · '||NEW.error,'') FROM chapters WHERE id=NEW.chapter;
+            END;
+            CREATE TRIGGER trim_history AFTER INSERT ON history BEGIN
+              DELETE FROM history WHERE id<=NEW.id-2000;
+            END;
+            PRAGMA user_version=3;
+            COMMIT;
+            """)
