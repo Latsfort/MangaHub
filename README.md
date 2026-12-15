@@ -8,7 +8,9 @@ Phase 3 en revue. MangaHub suit chaque édition, détecte les nouveautés, prép
 - [Installer sur Ubuntu avec Docker Compose ou Portainer, sauvegarder et restaurer](docs/HOMELAB.md)
 - [Organiser les tomes, associer les métadonnées et lire](docs/PHASE2.md)
 
-Pour essayer sans configuration distante, importer un dossier puis ouvrir la fiche et déplier **Suivre les sorties**. Pour un essai en ligne, choisir **Suivi → Hokusai manga · The Met · CC0**. Cette source fournit des extraits de recueils. Aucun accès automatique à Anime-Sama ou SushiScan.
+Pour commencer, ouvrir **Bibliothèque**, choisir un ou plusieurs CBZ pour la même série et indiquer l’édition. Pour les ajouts réguliers, ouvrir **Sources** et surveiller un dossier ou parcourir son serveur Komga. [Guide des imports, offres françaises et diagnostics](docs/IMPORTS.md).
+
+![Dossiers et diagnostic Komga](docs/dossiers.png)
 
 ## Windows
 

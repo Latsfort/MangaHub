@@ -1,5 +1,7 @@
 # Suivi des éditions et politique des sources
 
+Pour ses propres mangas, commencer par le [guide des archives, dossiers surveillés et serveurs Komga](IMPORTS.md). Le suivi ci-dessous concerne les flux distants et les éditions déjà indexées.
+
 ## Essayer le suivi
 
 Depuis **Bibliothèque**, ouvrir une série, choisir la traduction puis **Suivre les sorties**. Vérifier la langue, la source et la fréquence. Pour une édition préfixée FR, EN ou JA, la langue est liée à cette édition. Pour un dossier sans préfixe, saisir un code de deux ou trois lettres. Cette préférence alimente ComicInfo.xml lors de la génération. Elle ne traduit pas les pages.
