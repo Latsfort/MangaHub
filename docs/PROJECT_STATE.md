@@ -1,5 +1,13 @@
 # État du projet
 
+## Sources de mangas avant la phase 4
+
+Branche feat/sources issue de feat/phase-3 (55152da). [Guide et matrice des intégrations](IMPORTS.md). SQLite v5 conserve les dossiers surveillés et les observations. Sauvegarder configuration et bibliothèque ensemble avant migration. Pour revenir en arrière, restaurer les deux sauvegardes avec l’ancienne version.
+
+Import multiple CBZ et EPUB illustrés compatibles, surveillance persistante de trois arborescences, diagnostic et récupération à la demande depuis Komga. Pas de synchronisation des suppressions ni de la progression externe. Aucun connecteur de collecte pour les sites de scans.
+
+Validation locale avec 29 tests Python, 2 tests frontend, compilation TypeScript/Vite et Chromium ordinateur et mobile. Test Docker avec serveur Komga éphémère et authentification par compte. Les autres arborescences sont reproduites sur fichiers de test. Les éditions commerciales françaises restent à vérifier avec des exemplaires acquis légalement.
+
 ## Phase 3 en revue le 15 décembre 2026
 
 Branche feat/phase-3 issue de feat/phase-2 au commit 93edd37. Les PR précédentes ne sont pas fusionnées. [Guide du suivi et des sources](SOURCES.md) · [Installation et restauration](HOMELAB.md).

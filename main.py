@@ -8,6 +8,8 @@ from pydantic import BaseModel, ConfigDict, Field
 import automation
 import books
 import exports
+import imports
+import komga
 import remote
 import worker
 from db import db, migrate
@@ -27,10 +29,13 @@ async def lifespan(app):
     thread.start()
     scheduler = Thread(target=automation.run, args=(stop,), daemon=True)
     scheduler.start()
+    watcher = Thread(target=imports.run, args=(stop,), daemon=True)
+    watcher.start()
     try:
         yield
     finally:
         stop.set()
+        watcher.join(timeout=15)
         scheduler.join(timeout=15)
         thread.join()
 
@@ -39,6 +44,8 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(remote.router)
 app.include_router(books.router)
 app.include_router(automation.router)
+app.include_router(imports.router)
+app.include_router(komga.router)
 
 
 @app.get("/api/health")
@@ -59,7 +66,12 @@ async def local_only(request: Request, call_next):
     if request.url.hostname not in ("localhost", "127.0.0.1", "testserver") or (
         request.method == "POST"
         and (
-            request.headers.get("content-type") != "application/json"
+            request.headers.get("content-type")
+            != (
+                "application/octet-stream"
+                if request.url.path == "/api/imports/upload"
+                else "application/json"
+            )
             or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"
         )
     ):

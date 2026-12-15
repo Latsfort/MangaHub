@@ -92,36 +92,41 @@ def pages(path):
         require(path.is_file() and path.suffix.lower() == ".cbz")
         check_directory(path)
         with ZipFile(path) as z:
-            names = set()
-            images = []
-            total = 0
-            require(len(z.filelist) <= COUNT)
-            for entry in z.infolist():
-                name = entry.filename
-                part = PurePosixPath(name)
-                total += entry.file_size
-                require(
-                    name == entry.orig_filename
-                    and not part.is_absolute()
-                    and ".." not in part.parts
-                    and ":" not in name
-                    and "\\" not in name
-                    and name.casefold() not in names
-                )
-                names.add(name.casefold())
-                require(
-                    not stat.S_ISLNK(entry.external_attr >> 16)
-                    and not entry.flag_bits & 1
-                    and entry.compress_type in (ZIP_STORED, ZIP_DEFLATED)
-                )
-                require(
-                    total <= TOTAL
-                    and entry.file_size <= PAGE
-                    and entry.file_size <= 200 * max(1, entry.compress_size)
-                )
-                if not entry.is_dir() and part.suffix.lower() in EXT:
-                    images.append(name)
+            images = inspect_zip(z)
             yield sorted(images, key=natural), z.read
+
+
+def inspect_zip(z):
+    names = set()
+    images = []
+    total = 0
+    require(len(z.filelist) <= COUNT)
+    for entry in z.infolist():
+        name = entry.filename
+        part = PurePosixPath(name)
+        total += entry.file_size
+        require(
+            name == entry.orig_filename
+            and not part.is_absolute()
+            and ".." not in part.parts
+            and ":" not in name
+            and "\\" not in name
+            and name.casefold() not in names
+        )
+        names.add(name.casefold())
+        require(
+            not stat.S_ISLNK(entry.external_attr >> 16)
+            and not entry.flag_bits & 1
+            and entry.compress_type in (ZIP_STORED, ZIP_DEFLATED)
+        )
+        require(
+            total <= TOTAL
+            and entry.file_size <= PAGE
+            and entry.file_size <= 200 * max(1, entry.compress_size)
+        )
+        if not entry.is_dir() and part.suffix.lower() in EXT:
+            images.append(name)
+    return images
 
 
 def create(job, progress, publish):

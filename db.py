@@ -69,3 +69,14 @@ def migrate():
             PRAGMA user_version=4;
             COMMIT;
             """)
+        if c.execute("pragma user_version").fetchone()[0] == 4:
+            c.executescript("""
+            BEGIN IMMEDIATE;
+            CREATE TABLE folders(id INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL UNIQUE,
+              layout TEXT NOT NULL, title TEXT NOT NULL, edition TEXT NOT NULL,
+              due INTEGER DEFAULT 0, checked INTEGER DEFAULT 0, note TEXT DEFAULT '');
+            CREATE TABLE observations(folder INTEGER, path TEXT, signature TEXT, status TEXT, detail TEXT,
+              PRIMARY KEY(folder,path));
+            PRAGMA user_version=5;
+            COMMIT;
+            """)

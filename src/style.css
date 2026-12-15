@@ -1,6 +1,44 @@
 * {
   box-sizing: border-box;
 }
+.intake form {
+  display: flex;
+  align-items: end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.intake label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.95rem;
+}
+.intake select,
+.intake input {
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.intake summary svg {
+  vertical-align: middle;
+  margin: 0 6px;
+}
+.intake a {
+  color: #c1afff;
+}
+.intake [role="status"] {
+  border-left: 3px solid #66dbca;
+  padding-left: 12px;
+}
+@media (max-width: 650px) {
+  .intake label,
+  .intake form {
+    width: 100%;
+  }
+  .intake select {
+    font-size: 0.84rem;
+  }
+}
 .tracking {
   padding: 0;
   margin: 0;

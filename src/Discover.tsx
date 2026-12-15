@@ -67,8 +67,8 @@ export function Sources() {
       <h2>Catalogues externes</h2>
       <p>Kitsu, Open Library et Jikan · notices et couvertures uniquement.</p>
       <p>
-        The Met · import des planches déclarées du domaine public. Le musée peut
-        ne proposer que des extraits.
+        Pour les livres, utilisez les dossiers externes, Komga ou l’import
+        direct.
       </p>
       {Object.entries(states).map(([k, v]) => (
         <p key={k}>

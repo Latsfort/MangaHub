@@ -40,6 +40,9 @@ const status: Record<string, string> = {
   queued: "En file",
 };
 const names: Record<string, string> = {
+  met: "The Met",
+  open: "Open Library",
+  jikan: "Jikan",
   sketchbooks: "The Met · Hokusai",
   feed: "Flux autorisé",
   local: "Dossier inbox",
@@ -143,6 +146,7 @@ export default function Tracking({
   openBook?: (key: string) => void;
 }) {
   const [data, set] = useState<State>(),
+    [probe, report] = useState(""),
     [error, fail] = useState(""),
     [busy, lock] = useState(false),
     [feed, list] = useState<Series[]>(),
@@ -150,11 +154,13 @@ export default function Tracking({
   async function run(path: string, body: object = {}) {
     lock(true);
     fail("");
+    report("");
     try {
       if (path === "feed") list(await request("feed"));
       else {
         const result = await request(path, body);
         set(result);
+        if (path.startsWith("probe/")) report(result.probe);
         if (path === "endpoint") list(undefined);
         refresh();
       }
@@ -244,7 +250,11 @@ export default function Tracking({
       )}
       {view === "sources" && (
         <section>
-          <h2>Adresses des connecteurs</h2>
+          <h2>Diagnostic et adresses</h2>
+          <p>
+            Les sondes vérifient le catalogue ou le dossier. Une connexion
+            réussie ne donne pas de droit de téléchargement.
+          </p>
           <div className="filters">
             {["local", "feed", "met", "kitsu", "open", "jikan"].map((id) => (
               <button key={id} onClick={() => run("probe/" + id)}>
@@ -252,14 +262,17 @@ export default function Tracking({
               </button>
             ))}
           </div>
-          {data.history[0] && (
-            <p role="status">
-              {data.history[0].label} · {data.history[0].detail}
-            </p>
-          )}
+          {probe && <p role="status">{probe}</p>}
           {Object.entries(data.metrics).map(([host, m]) => (
             <p key={host}>
               {host} · {m.status} · {m.ms} ms · {clock(m.stamp)}
+              {m.status.includes("403")
+                ? " · Accès refusé, vérifier les permissions."
+                : m.status.includes("429")
+                  ? " · Limite atteinte, patienter."
+                  : m.status === "Indisponible"
+                    ? " · Vérifier réseau, DNS et certificat TLS."
+                    : ""}
             </p>
           ))}
           <p>
@@ -305,7 +318,7 @@ export default function Tracking({
                 : "Flux sélectionné · " + data.current.feed}
             </p>
             <details className="discover">
-              <summary>Hokusai manga · The Met · CC0</summary>
+              <summary>Collection patrimoniale · Hokusai (The Met)</summary>
               <p>
                 Planches japonaises, recueils partiels. Le premier inventaire
                 peut prendre une minute. En automatique, un recueil disponible
